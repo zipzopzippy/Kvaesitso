@@ -218,7 +218,7 @@ internal class AppShortcutRepositoryImpl(
         val normalizedQuery = stringNormalizer.normalize(query)
         return combine(allShortcuts, settings.enabled, settings.blocklist) { shortcuts, enabled, blocklist ->
             if (!enabled) return@combine persistentListOf()
-            shortcuts.mapIndexedNotNull { index, normalized ->
+            val filtered = shortcuts.mapIndexedNotNull { index, normalized ->
                 if (index % 8 == 0) currentCoroutineContext().ensureActive()
 
                 val info = normalized.info
@@ -236,7 +236,9 @@ internal class AppShortcutRepositoryImpl(
                     normalized.info,
                     score
                 )
-            }.toImmutableList()
+            }
+            val deviceSettings = searchDeviceSettings(context, normalizedQuery, stringNormalizer)
+            (filtered + deviceSettings).toImmutableList()
         }.flowOn(Dispatchers.Default)
     }
 
