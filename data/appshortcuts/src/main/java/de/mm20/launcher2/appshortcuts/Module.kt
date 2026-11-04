@@ -29,4 +29,9 @@ val appShortcutsModule = module {
             androidContext()
         )
     }
+    factory<SearchableDeserializer>(named(DeviceSettingsShortcut.Domain)) {
+        DeviceSettingsShortcutDeserializer(
+            androidContext()
+        )
+    }
 }
