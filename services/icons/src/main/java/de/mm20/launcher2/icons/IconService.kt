@@ -80,7 +80,7 @@ class IconService internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val cache = LruCache<String, LauncherIcon>(200)
+    private val cache = LruCache<String, LauncherIcon>(400) // Personal build: was 200, home and drawer icons are cached separately
 
     private val iconProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
 
@@ -93,6 +93,12 @@ class IconService internal constructor(
         MutableStateFlow(
             listOf()
         )
+
+    // Personal build: providers / transformations for icons outside the home screen. Unthemed if
+    // themed icons are restricted to the home screen (see MODIFICATIONS.md).
+    private val nonHomeIconProviders: MutableStateFlow<List<IconProvider>> = MutableStateFlow(listOf())
+    private val nonHomeTransformations: MutableStateFlow<List<LauncherIconTransformation>> =
+        MutableStateFlow(listOf())
 
     init {
         requestIconPackListUpdate()
@@ -107,8 +113,8 @@ class IconService internal constructor(
 
         iconPacksUpdated.tryEmit(Unit)
 
-        scope.launch {
-            settings.distinctUntilChanged().collectLatest { settings ->
+        for (homeScreen in listOf(true, false)) scope.launch {
+            settings.distinctUntilChanged().map { if (homeScreen || !it.themedIconsHomeOnly) it else it.copy(themedIcons = false) }.collectLatest { settings ->
                 iconPacksUpdated.collectLatest {
                     val fallbackProvider = if (settings.themedIcons) {
                         ThemedPlaceholderIconProvider(context)
@@ -148,8 +154,8 @@ class IconService internal constructor(
                         ForceThemedIconTransformation()
                     )
 
-                    iconProviders.value = providers
-                    this@IconService.transformations.value = transformations
+                    (if (homeScreen) iconProviders else nonHomeIconProviders).value = providers
+                    (if (homeScreen) this@IconService.transformations else nonHomeTransformations).value = transformations
                 }
             }
         }
@@ -185,14 +191,17 @@ class IconService internal constructor(
      * @param size The size of the icon in pixels
      * @return A [Flow] of the icon. The flow will emit `null` if the icon cannot be loaded.
      */
-    fun getIcon(searchable: SavableSearchable, size: Int): Flow<LauncherIcon?> {
+    fun getIcon(searchable: SavableSearchable, size: Int, homeScreen: Boolean = false): Flow<LauncherIcon?> {
         if (searchable is Application && searchable.isPrivate) {
-            return transformations.map {
+            return (if (homeScreen) transformations else nonHomeTransformations).map {
                 searchable.getPlaceholderIcon(context).transform(it)
             }
         }
 
         val customIcon = getCustomIcon(searchable)
+
+        val iconProviders = if (homeScreen) iconProviders else nonHomeIconProviders
+        val transformations = if (homeScreen) transformations else nonHomeTransformations
 
         return combine(customIcon, iconProviders, transformations) { ci, pr, tr ->
             resolveIcon(searchable, pr, tr, size, ci)
@@ -202,8 +211,11 @@ class IconService internal constructor(
     fun resolveCustomIcon(
         searchable: SavableSearchable,
         size: Int,
-        customIcon: CustomIcon?
+        customIcon: CustomIcon?,
+        homeScreen: Boolean = false,
     ): Flow<LauncherIcon?> {
+        val iconProviders = if (homeScreen) iconProviders else nonHomeIconProviders
+        val transformations = if (homeScreen) transformations else nonHomeTransformations
         return combine(iconProviders, transformations) { providers, transformations ->
             resolveIcon(searchable, providers, transformations, size, customIcon)
         }
@@ -224,7 +236,7 @@ class IconService internal constructor(
             return icon
         }
 
-        val provs = if (customIcon != null) getProviders(customIcon) + providers else providers
+        val provs = if (customIcon != null) getProviders(customIcon, providers) + providers else providers
         val transforms = getTransformations(customIcon) ?: transformations
 
         icon = provs.getFirstIcon(searchable, size)
@@ -240,7 +252,7 @@ class IconService internal constructor(
         return icon
     }
 
-    private fun getProviders(customIcon: CustomIcon?): List<IconProvider> {
+    private fun getProviders(customIcon: CustomIcon?, defaultProviders: List<IconProvider> = iconProviders.value): List<IconProvider> {
         if (customIcon is UnmodifiedSystemDefaultIcon) {
             return listOf(
                 SystemIconProvider(context, false)
@@ -271,7 +283,7 @@ class IconService internal constructor(
             )
         }
         if (customIcon is DefaultPlaceholderIcon) {
-            return iconProviders.value.lastOrNull()?.let { listOf(it) } ?: emptyList()
+            return defaultProviders.lastOrNull()?.let { listOf(it) } ?: emptyList()
         }
         if (customIcon is CustomTextIcon) {
             return listOf(CustomTextIconProvider(customIcon))
