@@ -45,7 +45,13 @@ interface WeatherRepository {
     fun getForecasts(limit: Int? = null): Flow<List<Forecast>>
     fun getDailyForecasts(): Flow<List<DailyForecast>>
 
+    /** The active provider's own summary, re-read whenever new weather data arrives. */
+    fun getSummary(): Flow<WeatherSummary?>
+
     fun deleteForecasts()
+
+    /** Reads new data right away if [providerId] is the active provider. */
+    fun onProviderDataChanged(providerId: String)
 }
 
 internal class WeatherRepositoryImpl(
@@ -60,6 +66,7 @@ internal class WeatherRepositoryImpl(
     private val permissionsManager: PermissionsManager by inject()
 
     private val hasLocationPermission = permissionsManager.hasPermission(PermissionGroup.Location)
+    private val hasBreezyWeatherPermission = permissionsManager.hasPermission(PermissionGroup.BreezyWeather)
 
     override fun getForecasts(limit: Int?): Flow<List<Forecast>> {
         return database.weatherDao().getForecasts(limit ?: 99999)
@@ -74,6 +81,14 @@ internal class WeatherRepositoryImpl(
             }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun getSummary(): Flow<WeatherSummary?> {
+        return settings.providerId.flatMapLatest { providerId ->
+            val provider = WeatherProvider.getInstance(providerId)
+            getForecasts(limit = 1).map { provider.getSummary() }
+        }
+    }
+
     override fun searchLocations(query: String): Flow<List<WeatherLocation>> {
         return settings.map {
             val provider = WeatherProvider.getInstance(it.provider)
@@ -86,6 +101,11 @@ internal class WeatherRepositoryImpl(
         scope.launch {
             hasLocationPermission.collectLatest {
                 if (it) requestUpdate()
+            }
+        }
+        scope.launch {
+            hasBreezyWeatherPermission.collectLatest {
+                if (it) onProviderDataChanged(BreezyWeatherProvider.Id)
             }
         }
         scope.launch {
@@ -156,9 +176,16 @@ internal class WeatherRepositoryImpl(
     }
 
 
-    private fun requestUpdate() {
+    override fun onProviderDataChanged(providerId: String) {
+        scope.launch {
+            if (settings.providerId.first() == providerId) requestUpdate(force = true)
+        }
+    }
+
+    private fun requestUpdate(force: Boolean = false) {
         val weatherRequest = OneTimeWorkRequestBuilder<WeatherUpdateWorker>()
             .addTag("weather")
+            .setInputData(workDataOf(WeatherUpdateWorker.KeyForce to force))
             .build()
         // Unique, so requests made close together (e.g. permission and settings at startup) don't run
         // in parallel. REPLACE, so an update started with old settings is restarted with the new ones.
@@ -256,16 +283,19 @@ class WeatherUpdateWorker(
         val updateInterval = provider.getUpdateInterval()
         val lastUpdate = settingsData.lastUpdate
 
+        val force = inputData.getBoolean(KeyForce, false)
         val now = System.currentTimeMillis()
         // A lastUpdate in the future means the clock was set back since: treat the data as stale,
         // otherwise updates would stop until the clock catches up.
-        if (lastUpdate <= now && lastUpdate + updateInterval > now) {
+        if (!force && lastUpdate <= now && lastUpdate + updateInterval > now) {
             Log.d("WeatherUpdateWorker", "No weather update required")
             // Nothing went wrong: the data is still current.
             return Result.success()
         }
 
-        val weatherData = if (settingsData.autoLocation) {
+        val weatherData = if (provider.managesLocation) {
+            provider.getWeatherData(WeatherLocation.Managed)
+        } else if (settingsData.autoLocation) {
             val latLon = getLastKnownLocation() ?: settingsData.lastLocation
             if (latLon == null) {
                 Log.e("WeatherUpdateWorker", "Could not get location")
@@ -284,7 +314,9 @@ class WeatherUpdateWorker(
 
         return if (weatherData == null) {
             Log.w("WeatherUpdateWorker", "Weather update failed")
-            Result.retry()
+            // Reading from the provider's app fails until something changes there (permission,
+            // first location), and it announces new data itself. Retrying would only pile up.
+            if (provider.managesLocation) Result.failure() else Result.retry()
         } else {
             // If the weather settings changed or "Clear weather data" was used while this update ran,
             // its result is for the old settings. Don't save it: the update requested for the new
@@ -332,5 +364,9 @@ class WeatherUpdateWorker(
             locationProvider.getLocation(skipCache = true).firstOrNull()
         }.or { locationProvider.lastCachedLocation }
         return location?.let { LatLon(it.latitude, it.longitude) }
+    }
+
+    companion object {
+        const val KeyForce = "force"
     }
 }
