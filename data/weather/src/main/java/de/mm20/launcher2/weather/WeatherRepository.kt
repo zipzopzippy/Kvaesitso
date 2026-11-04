@@ -283,11 +283,14 @@ class WeatherUpdateWorker(
         val updateInterval = provider.getUpdateInterval()
         val lastUpdate = settingsData.lastUpdate
 
+        // The periodic run comes one interval after the last run started, but the last update was
+        // saved at its end. Without some slack, that run counts as too early and is skipped.
+        val minAge = updateInterval * 9 / 10
         val force = inputData.getBoolean(KeyForce, false)
         val now = System.currentTimeMillis()
         // A lastUpdate in the future means the clock was set back since: treat the data as stale,
         // otherwise updates would stop until the clock catches up.
-        if (!force && lastUpdate <= now && lastUpdate + updateInterval > now) {
+        if (!force && lastUpdate <= now && lastUpdate + minAge > now) {
             Log.d("WeatherUpdateWorker", "No weather update required")
             // Nothing went wrong: the data is still current.
             return Result.success()
