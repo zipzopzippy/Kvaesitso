@@ -541,7 +541,7 @@ internal class LauncherScaffoldState(
         )
 
         if (targetPage != previousTargetPage) {
-            onHapticFeedback(controller.getHapticFeedbackType())
+            if (gesture.component.hapticFeedback) onHapticFeedback(controller.getHapticFeedbackType())
 
             if (currentComponent?.isSticky == true && currentAnimation == ScaffoldAnimation.Rubberband) {
                 if (targetPage != currentPage) {
@@ -659,7 +659,7 @@ internal class LauncherScaffoldState(
         )
 
         val didPageChange = isSettledOnSecondaryPage != wasPageOpen
-        if (didPageChange) {
+        if (didPageChange && gesture.component.hapticFeedback) {
             onHapticFeedback(controller.getHapticFeedbackType())
         }
 
