@@ -190,6 +190,7 @@ private val WeatherIconFullSize = 24.dp
 private const val PrecipitationWindowMillis = 12 * 60 * 60 * 1000L
 private const val HourMillis = 60 * 60 * 1000L
 private const val MinPrecipitationMillimeters = 1.0
+private const val TomorrowUntilHour = 4
 
 private data class GlancePeriod(
     val icon: Int,
@@ -209,9 +210,11 @@ private fun glanceFor(summary: WeatherSummary, hours: List<Forecast>, now: Long)
     val current = summary.current ?: return null
     // The forecasts can start at the next full hour, right after an update.
     val isNight = (hours.lastOrNull { it.timestamp <= now } ?: hours.firstOrNull())?.night == true
+    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
     // A night belongs to the date it starts on, so before noon it started yesterday.
-    val isMorning = Calendar.getInstance().apply { timeInMillis = now }
-        .get(Calendar.HOUR_OF_DAY) < 12
+    val isMorning = hour < 12
+    // Until then the coming day is still tomorrow to someone who hasn't slept yet.
+    val comingDayLabel = if (hour < TomorrowUntilHour) R.string.date_tomorrow else R.string.date_today
 
     fun day(offset: Int) = summary.days.firstOrNull { isSameDay(it.date, now, offset) }
 
@@ -222,7 +225,7 @@ private fun glanceFor(summary: WeatherSummary, hours: List<Forecast>, now: Long)
         )
         isMorning -> listOf(
             day(-1)?.night.asPeriod(true, R.string.date_tonight),
-            day(0)?.day.asPeriod(false, R.string.date_today),
+            day(0)?.day.asPeriod(false, comingDayLabel),
         )
         else -> listOf(
             day(0)?.night.asPeriod(true, R.string.date_tonight),
