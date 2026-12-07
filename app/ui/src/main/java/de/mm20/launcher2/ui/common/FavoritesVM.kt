@@ -5,17 +5,13 @@ import androidx.lifecycle.viewModelScope
 import de.mm20.launcher2.data.customattrs.CustomAttributesRepository
 import de.mm20.launcher2.data.customattrs.utils.withCustomLabels
 import de.mm20.launcher2.preferences.search.FavoritesSettings
-import de.mm20.launcher2.preferences.search.FavoritesSettingsData
 import de.mm20.launcher2.search.SavableSearchable
 import de.mm20.launcher2.search.Tag
 import de.mm20.launcher2.searchable.PinnedLevel
 import de.mm20.launcher2.services.favorites.FavoritesService
-import de.mm20.launcher2.widgets.CalendarWidget
-import de.mm20.launcher2.widgets.WidgetRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -28,7 +24,6 @@ import org.koin.core.component.inject
 abstract class FavoritesVM : ViewModel(), KoinComponent {
 
     private val favoritesService: FavoritesService by inject()
-    internal val widgetRepository: WidgetRepository by inject()
     private val customAttributesRepository: CustomAttributesRepository by inject()
     internal val settings: FavoritesSettings by inject()
 
@@ -48,38 +43,22 @@ abstract class FavoritesVM : ViewModel(), KoinComponent {
 
     open val favorites: Flow<List<SavableSearchable>> = selectedTag.flatMapLatest { tag ->
         if (tag == null) {
-            val excludeCalendar = widgetRepository.exists(CalendarWidget.Type)
-
-            combine(
-                excludeCalendar,
-                settings,
-            ) { (a, b) -> a as Boolean to b as FavoritesSettingsData }
+            settings
                 .transformLatest {
 
-                    val columns = it.second.columns
-                    val excludeCalendar = it.first
-                    val includeFrequentlyUsed = it.second.frequentlyUsed
-                    val frequentlyUsedRows = it.second.frequentlyUsedRows
+                    val columns = it.columns
+                    val includeFrequentlyUsed = it.frequentlyUsed
+                    val frequentlyUsedRows = it.frequentlyUsedRows
 
                     val pinned = favoritesService.getFavorites(
-                        excludeTypes = if (excludeCalendar) listOf(
-                            "calendar",
-                            "tasks.org",
-                            "tag",
-                            "plugin.calendar"
-                        ) else listOf("tag"),
+                        excludeTypes = listOf("tag"),
                         minPinnedLevel = PinnedLevel.AutomaticallySorted,
                         limit = 10 * columns,
                     )
                     if (includeFrequentlyUsed) {
                         emitAll(pinned.flatMapLatest { pinned ->
                             favoritesService.getFavorites(
-                                excludeTypes = if (excludeCalendar) listOf(
-                                    "calendar",
-                                    "tasks.org",
-                                    "tag",
-                                    "plugin.calendar"
-                                ) else listOf("tag"),
+                                excludeTypes = listOf("tag"),
                                 maxPinnedLevel = PinnedLevel.FrequentlyUsed,
                                 minPinnedLevel = PinnedLevel.FrequentlyUsed,
                                 limit = frequentlyUsedRows * columns - pinned.size % columns,

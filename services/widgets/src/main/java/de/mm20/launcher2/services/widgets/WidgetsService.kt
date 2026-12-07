@@ -1,28 +1,22 @@
 package de.mm20.launcher2.services.widgets
 
+import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.os.Build
 import androidx.core.content.getSystemService
-import de.mm20.launcher2.widgets.CalendarWidget
-import de.mm20.launcher2.widgets.AppsWidget
-import de.mm20.launcher2.widgets.MusicWidget
-import de.mm20.launcher2.widgets.NotesWidget
-import de.mm20.launcher2.widgets.WeatherWidget
-import de.mm20.launcher2.widgets.Widget
+import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
 import de.mm20.launcher2.widgets.WidgetRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 class WidgetsService(
     private val context: Context,
     private val widgetRepository: WidgetRepository,
+    private val clockWidgetSettings: ClockWidgetSettings,
 ) {
     suspend fun getAppWidgetProviders(): List<AppWidgetProviderInfo> = withContext(Dispatchers.IO) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
@@ -44,49 +38,14 @@ class WidgetsService(
         }
     }
 
-    fun getAvailableBuiltInWidgets(): Flow<List<BuiltInWidgetInfo>> {
-        return flowOf(getBuiltInWidgets())
-    }
-
-    fun getBuiltInWidgets(): List<BuiltInWidgetInfo> {
-        return listOf(
-            BuiltInWidgetInfo(
-                type = WeatherWidget.Type,
-                label = context.getString(R.string.widget_name_weather),
-            ),
-            BuiltInWidgetInfo(
-                type = MusicWidget.Type,
-                label = context.getString(R.string.widget_name_music),
-            ),
-            BuiltInWidgetInfo(
-                type = CalendarWidget.Type,
-                label = context.getString(R.string.widget_name_calendar),
-            ),
-            BuiltInWidgetInfo(
-                type = AppsWidget.Type,
-                label = context.getString(R.string.widget_name_apps),
-            ),
-            BuiltInWidgetInfo(
-                type = NotesWidget.Type,
-                label = context.getString(R.string.widget_name_notes),
-            ),
-        )
-    }
-
-    fun addWidget(widget: Widget, position: Int, parentId: UUID? = null) {
-        widgetRepository.create(widget, position, parentId)
-    }
-
-    fun updateWidget(widget: Widget) {
-        widgetRepository.update(widget)
-    }
-
-    fun getWidgets() = widgetRepository.get()
-
-    fun countWidgets(type: String) = widgetRepository.count(type)
-
-    fun removeWidget(widget: Widget) {
-        widgetRepository.delete(widget)
+    // Frees app widget ids that are bound to this host but no longer placed anywhere.
+    // The custom clock keeps its id in the clock settings, not in the widget table.
+    suspend fun deleteUnusedAppWidgetIds(appWidgetHost: AppWidgetHost) {
+        val used = widgetRepository.getAppWidgetIds().toMutableSet()
+        clockWidgetSettings.custom.first().widgetId?.let { used += it }
+        for (id in appWidgetHost.appWidgetIds) {
+            if (id !in used) appWidgetHost.deleteAppWidgetId(id)
+        }
     }
 
     companion object {

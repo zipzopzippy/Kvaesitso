@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -80,7 +81,6 @@ import de.mm20.launcher2.ui.launcher.sheets.WidgetPickerSheet
 import de.mm20.launcher2.ui.launcher.widgets.external.AppWidgetHost
 import de.mm20.launcher2.ui.locals.LocalDarkTheme
 import de.mm20.launcher2.ui.locals.LocalPreferDarkContentOverWallpaper
-import de.mm20.launcher2.widgets.AppWidget
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -486,19 +486,18 @@ fun WatchFaceSelector(
     if (selected is ClockWidgetStyle.Custom) {
         val previousWidgetId = selected.widgetId
         val appWidgetHost = LocalAppWidgetHost.current
+        val density = LocalDensity.current
         WidgetPickerSheet(
             expanded = showWidgetPicker,
-            includeBuiltinWidgets = false,
             onWidgetSelected = {
                 if (previousWidgetId != null) {
                     appWidgetHost.deleteAppWidgetId(previousWidgetId)
                 }
-                it as AppWidget
                 onSelect(
                     selected.copy(
-                        widgetId = it.config.widgetId,
-                        width = it.config.width,
-                        height = it.config.height,
+                        widgetId = it.appWidgetId,
+                        width = with(density) { it.info.minWidth.toDp() }.value.toInt(),
+                        height = with(density) { it.info.minHeight.toDp() }.value.toInt(),
                     )
                 )
             },
