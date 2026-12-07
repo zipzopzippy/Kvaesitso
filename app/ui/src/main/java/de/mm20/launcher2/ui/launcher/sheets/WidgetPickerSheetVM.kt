@@ -3,9 +3,7 @@ package de.mm20.launcher2.ui.launcher.sheets
 import de.mm20.launcher2.services.widgets.WidgetsService
 import android.appwidget.AppWidgetProviderInfo
 import android.content.pm.PackageManager
-import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -19,7 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -32,30 +29,6 @@ class WidgetPickerSheetVM(
 ) : ViewModel() {
 
     val searchQuery = MutableStateFlow("")
-
-    private val enabledWidgets = widgetsService.getWidgets()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(100), emptyList())
-
-    private val allBuiltInWidgets =
-        widgetsService.getAvailableBuiltInWidgets()
-            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(100))
-
-    val builtInWidgets = allBuiltInWidgets
-        .combine(searchQuery) { widgets, query ->
-            if (query.isBlank()) return@combine widgets
-            withContext(Dispatchers.IO) {
-                val normalizedQuery = stringNormalizer.normalize(query)
-                widgets.filter {
-                    ResultScore.from(
-                        query = normalizedQuery,
-                        primaryFields = listOf(
-                            stringNormalizer.normalize(it.label),
-                            it.type
-                        )
-                    ).score >= 0.8f
-                }
-            }
-        }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(100))
 
     private val allAppWidgets = flow {
         val widgets = widgetsService.getAppWidgetProviders()
@@ -145,10 +118,4 @@ data class AppWidgetGroup(
     val appName: String,
     val packageName: String,
     val widgets: List<AppWidgetProviderInfo>
-)
-
-data class BuiltInWidgetInfo(
-    val type: String,
-    @StringRes val label: Int,
-    val icon: ImageVector
 )
