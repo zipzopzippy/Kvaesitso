@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +44,7 @@ import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.ktx.toDp
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
-import de.mm20.launcher2.ui.launcher.widgets.WidgetColumn
+import de.mm20.launcher2.ui.launcher.widgets.WidgetGrid
 import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
 import de.mm20.launcher2.ui.launcher.widgets.clock.parts.FavoritesPartProvider
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,8 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
-    private var editMode by mutableStateOf(false)
+    private var editClock by mutableStateOf(false)
+    private var editingWidgets by mutableStateOf(false)
     private val scrollState = ScrollState(0)
 
     override val isAtTop: State<Boolean?> = derivedStateOf {
@@ -65,9 +67,6 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
     }
 
     override val drawBackground: Boolean = false
-
-    // In note widget
-    override val hasIme: Boolean = true
 
     override val showSearchBar: Boolean = false
 
@@ -86,11 +85,11 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
 
         // Personal build: dock pinned just above the search bar (see MODIFICATIONS.md)
         val dockAboveSearchBar by remember { clockWidgetSettings.dockAboveSearchBar }.collectAsState(false)
-        val pinDock = dockAboveSearchBar && fillHeight != true && !editMode
+        val pinDock = dockAboveSearchBar && fillHeight != true && !editClock
         val pinnedDockProvider = remember { FavoritesPartProvider() }
         var pinnedDockHeight by remember { mutableIntStateOf(0) }
 
-        val topPadding by animateDpAsState(if (editMode) 80.dp else 0.dp)
+        val topPadding by animateDpAsState(if (editClock) 80.dp else 0.dp)
         val previousScroll = remember { mutableIntStateOf(scrollState.value) }
 
         // Personal build: observe scrolling without recomposing the home screen on every frame
@@ -98,7 +97,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             snapshotFlow { scrollState.value }.collect { value ->
                 val delta = value - previousScroll.intValue
                 previousScroll.intValue = value
-                if (!editMode) {
+                if (!editClock && !editingWidgets) {
                     state.onComponentScroll(delta.toFloat())
                 }
             }
@@ -130,19 +129,30 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                             .padding(bottom = bottomPadding)
                             .height(state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding())
                 } else Modifier,
-                editMode = editMode,
+                editMode = editClock,
                 fillScreenHeight = fillHeight == true,
                 showDock = !(dockAboveSearchBar && fillHeight != true),
             )
-            WidgetColumn(
+            WidgetGrid(
                 modifier = Modifier
                     .padding(top = 16.dp),
-                editMode = editMode,
-                onEditModeChange = {
-                    scope.launch { state.lock(hideSearchBar = true) }
-                    editMode = it
+                parentId = WidgetScreenTarget.Default.id,
+                scrollState = scrollState,
+                onEditingChange = {
+                    editingWidgets = it
+                    scope.launch { if (it) state.lock() else state.unlock() }
                 },
-                parentId = WidgetScreenTarget.Default.id.toString(),
+                menuItems = { dismiss ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.menu_edit_clock)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.edit_24px), null) },
+                        onClick = {
+                            dismiss()
+                            scope.launch { state.lock(hideSearchBar = true) }
+                            editClock = true
+                        },
+                    )
+                },
             )
         }
         if (pinDock) {
@@ -158,24 +168,24 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             }
         }
         }
-        if (editMode) {
+        if (editClock) {
             BackHandler {
-                editMode = false
+                editClock = false
                 scope.launch { state.unlock() }
             }
         }
         AnimatedVisibility(
-            editMode,
+            editClock,
             modifier = Modifier.zIndex(10f),
             enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
         ) {
             CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.menu_edit_widgets)) },
+                title = { Text(stringResource(R.string.preference_screen_clockwidget)) },
                 navigationIcon = {
                     IconButton(
                         onClick = {
-                            editMode = false
+                            editClock = false
                             scope.launch { state.unlock() }
                         }
                     ) {
