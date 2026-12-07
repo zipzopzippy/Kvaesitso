@@ -31,7 +31,6 @@ import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.weather.WeatherIcon
 import de.mm20.launcher2.ui.component.weather.WeatherIconDefaults
 import de.mm20.launcher2.ui.launcher.widgets.clock.parts.ClockPartText
-import de.mm20.launcher2.ui.launcher.widgets.weather.weatherIconById
 import de.mm20.launcher2.ui.locals.LocalMeasurementSystem
 import de.mm20.launcher2.ui.utils.formatPrecipitation
 import de.mm20.launcher2.ui.utils.formatTemperature
@@ -265,4 +264,31 @@ private fun isSameDay(timestamp: Long, now: Long, dayOffset: Int): Boolean {
     val day = Calendar.getInstance().apply { timeInMillis = timestamp }
     return day.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
             day.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
+}
+
+private fun weatherIconById(id: Int): WeatherIcon {
+    return when (id) {
+        Forecast.CLEAR -> WeatherIcon.Clear
+        Forecast.OVERCAST -> WeatherIcon.Overcast
+        Forecast.EXTREME_COLD -> WeatherIcon.ExtremeHeat
+        Forecast.LIGHT_RAIN -> WeatherIcon.LightRain
+        Forecast.HAZE -> WeatherIcon.Haze
+        Forecast.FOG -> WeatherIcon.Fog
+        Forecast.HAIL -> WeatherIcon.Hail
+        Forecast.EXTREME_HEAT -> WeatherIcon.ExtremeHeat
+        Forecast.PARTLY_CLOUDY -> WeatherIcon.PartlyCloudy
+        Forecast.RAIN -> WeatherIcon.Rain
+        Forecast.HEAVY_RAIN -> WeatherIcon.HeavyRain
+        Forecast.SLEET -> WeatherIcon.Sleet
+        Forecast.SNOW -> WeatherIcon.Snow
+        Forecast.THUNDER -> WeatherIcon.Thunder
+        Forecast.THUNDERSTORM -> WeatherIcon.Thunderstorm
+        Forecast.WIND -> WeatherIcon.Wind
+        Forecast.MOSTLY_CLOUDY -> WeatherIcon.PartlyCloudy
+        Forecast.STORM -> WeatherIcon.Wind
+        Forecast.BROKEN_CLOUDS -> WeatherIcon.PartlyCloudy
+        Forecast.HEAVY_THUNDERSTORM -> WeatherIcon.Thunder
+        Forecast.HEAVY_THUNDERSTORM_WITH_RAIN -> WeatherIcon.Thunderstorm
+        else -> WeatherIcon.Unknown
+    }
 }

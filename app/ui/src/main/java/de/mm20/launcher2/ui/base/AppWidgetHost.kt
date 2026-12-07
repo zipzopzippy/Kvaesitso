@@ -11,7 +11,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.mm20.launcher2.crashreporter.CrashReporter
+import de.mm20.launcher2.services.widgets.WidgetsService
 import kotlinx.coroutines.awaitCancellation
+import org.koin.compose.koinInject
 
 val LocalAppWidgetHost =
     staticCompositionLocalOf<AppWidgetHost> { throw IllegalStateException("AppWidgetHost is not provided") }
@@ -23,6 +25,10 @@ fun ProvideAppWidgetHost(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val widgetHost = remember { AppWidgetHost(context.applicationContext, 44203) }
+    val widgetsService: WidgetsService = koinInject()
+    LaunchedEffect(widgetHost) {
+        widgetsService.deleteUnusedAppWidgetIds(widgetHost)
+    }
     LaunchedEffect(null) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             widgetHost.startListening()
