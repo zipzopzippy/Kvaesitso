@@ -49,13 +49,11 @@ import de.mm20.launcher2.database.migrations.Migration_30_31
 import de.mm20.launcher2.database.migrations.Migration_31_32
 import de.mm20.launcher2.database.migrations.Migration_32_33
 import de.mm20.launcher2.database.migrations.Migration_33_34
+import de.mm20.launcher2.database.migrations.Migration_34_35
 import de.mm20.launcher2.database.migrations.Migration_6_7
 import de.mm20.launcher2.database.migrations.Migration_7_8
 import de.mm20.launcher2.database.migrations.Migration_8_9
 import de.mm20.launcher2.database.migrations.Migration_9_10
-import de.mm20.launcher2.ktx.toBytes
-import de.mm20.launcher2.preferences.WidgetScreenTarget
-import java.util.UUID
 
 @Database(
     entities = [
@@ -72,7 +70,7 @@ import java.util.UUID
         ShapesEntity::class,
         TransparenciesEntity::class,
         TypographyEntity::class,
-    ], version = 34, exportSchema = true
+    ], version = 35, exportSchema = true
 )
 @ColumnTypeConverters(ComponentNameConverter::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -139,23 +137,6 @@ abstract class AppDatabase : RoomDatabase() {
                                 it.bindNull(16)
                                 it.step()
                             }
-
-                            val defaultParentId = WidgetScreenTarget.Default.id
-
-                            connection.prepare(
-                                "INSERT INTO Widget (`type`, `position`, `id`, `parentId`) VALUES " +
-                                        "('weather', 0, ?, ?)," +
-                                        "('music', 1, ?, ?)," +
-                                        "('calendar', 2, ?, ?);"
-                            ).use {
-                                it.bindBlob(1, UUID.randomUUID().toBytes())
-                                it.bindBlob(2, defaultParentId.toBytes())
-                                it.bindBlob(3, UUID.randomUUID().toBytes())
-                                it.bindBlob(4, defaultParentId.toBytes())
-                                it.bindBlob(5, UUID.randomUUID().toBytes())
-                                it.bindBlob(6, defaultParentId.toBytes())
-                                it.step()
-                            }
                         }
                     })
                     .addMigrations(
@@ -187,6 +168,7 @@ abstract class AppDatabase : RoomDatabase() {
                         Migration_31_32(),
                         Migration_32_33(),
                         Migration_33_34(),
+                        Migration_34_35(),
                     )
                     .setDriver(AndroidSQLiteDriver())
                     .build()

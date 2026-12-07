@@ -1,28 +1,18 @@
 package de.mm20.launcher2.ui.launcher.scaffold.components
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -30,7 +20,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,15 +27,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import de.mm20.launcher2.preferences.WidgetScreenTarget
-import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.preferences.ui.UiSettings
+import de.mm20.launcher2.ui.ktx.toDp
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
-import de.mm20.launcher2.ui.launcher.widgets.WidgetColumn
+import de.mm20.launcher2.ui.launcher.scaffold.LocalScaffoldPage
+import de.mm20.launcher2.ui.launcher.scaffold.ScaffoldPage
+import de.mm20.launcher2.ui.launcher.widgets.WidgetGrid
+import de.mm20.launcher2.ui.launcher.widgets.clock.parts.FavoritesPartProvider
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 internal class WidgetsComponent(
     private val target: WidgetScreenTarget
@@ -80,19 +72,21 @@ internal class WidgetsComponent(
         !scrollState.canScrollForward
     }
 
-    // In note widget
-    override val hasIme: Boolean = true
-
     @Composable
     override fun Component(
         modifier: Modifier,
         insets: PaddingValues,
         state: LauncherScaffoldState
     ) {
-        var editMode by rememberSaveable { mutableStateOf(false) }
+        var editing by remember { mutableStateOf(false) }
+
+        val uiSettings: UiSettings = koinInject()
+        val showDock by remember { uiSettings.widgetPagesDock }.collectAsState(false)
+        val dockProvider = remember { FavoritesPartProvider() }
+        var dockHeight by remember { mutableIntStateOf(0) }
+        val dockPadding = if (showDock) dockHeight.toDp() else 0.dp
 
         val scope = rememberCoroutineScope()
-        val topPadding by animateDpAsState(if (editMode) 64.dp else 0.dp)
 
         val scrollConnection = remember(state) {
             object: NestedScrollConnection {
@@ -102,7 +96,7 @@ internal class WidgetsComponent(
                     source: NestedScrollSource
                 ): Offset {
                     val delta = consumed.y
-                    if (!editMode) {
+                    if (!editing) {
                         state.onComponentScroll(-delta)
                     }
                     return super.onPostScroll(consumed, available, source)
@@ -110,53 +104,45 @@ internal class WidgetsComponent(
             }
         }
 
-        Column(
-            modifier = modifier
-                .nestedScroll(scrollConnection)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 8.dp)
-                .padding(top = topPadding)
-                .padding(insets),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            WidgetColumn(
-                modifier = Modifier.widthIn(max = 900.dp).fillMaxHeight(),
-                editMode = editMode,
-                onEditModeChange = {
-                    scope.launch { state.lock(hideSearchBar = true) }
-                    editMode = it
-                },
-                parentId = target.id.toString(),
-            )
-        }
-        if (editMode) {
-            BackHandler {
-                editMode = false
-                scope.launch { state.unlock() }
-            }
-        }
-        AnimatedVisibility(
-            editMode,
-            modifier = Modifier.zIndex(10f),
-            enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-        ) {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.menu_edit_widgets)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            editMode = false
-                            scope.launch { state.unlock() }
-                        }
-                    ) {
-                        Icon(painterResource(R.drawable.arrow_back_24px), stringResource(R.string.action_done))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+        BoxWithConstraints(modifier = modifier) {
+            val viewportHeight = maxHeight
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollConnection)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 8.dp)
+                    .padding(insets)
+                    .padding(bottom = dockPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                WidgetGrid(
+                    modifier = Modifier.widthIn(max = 900.dp),
+                    parentId = target.id,
+                    scrollState = scrollState,
+                    // Fills the page so a long press anywhere on it opens the add menu.
+                    minHeight = viewportHeight - insets.calculateTopPadding() - insets.calculateBottomPadding() - dockPadding,
+                    onEditingChange = {
+                        editing = it
+                        scope.launch { if (it) state.lock() else state.unlock() }
+                    },
                 )
-            )
+            }
+            if (showDock) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(insets)
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+                        .onSizeChanged { dockHeight = it.height }
+                ) {
+                    // Same dock as the home screen, so it uses the home screen's icons.
+                    CompositionLocalProvider(LocalScaffoldPage provides ScaffoldPage.Home) {
+                        dockProvider.Component(false)
+                    }
+                }
+            }
         }
     }
 

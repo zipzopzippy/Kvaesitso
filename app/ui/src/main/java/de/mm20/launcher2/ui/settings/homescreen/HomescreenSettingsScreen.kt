@@ -70,6 +70,7 @@ fun HomescreenSettingsScreen() {
     val dock by viewModel.dock.collectAsStateWithLifecycle(null)
     val dockRows by viewModel.dockRows.collectAsStateWithLifecycle(1)
     val dockAboveSearchBar by viewModel.dockAboveSearchBar.collectAsStateWithLifecycle(false)
+    val widgetPagesDock by viewModel.widgetPagesDock.collectAsStateWithLifecycle(false)
     val fixedRotation by viewModel.fixedRotation.collectAsStateWithLifecycle(null)
     val widgetsOnHomeScreen by viewModel.widgetsOnHomeScreen.collectAsStateWithLifecycle(null)
     val editButton by viewModel.widgetEditButton.collectAsStateWithLifecycle(null)
@@ -143,6 +144,16 @@ fun HomescreenSettingsScreen() {
                         }
                     )
                 }
+                AnimatedVisibility(dock == true) {
+                    SwitchPreference(
+                        title = stringResource(R.string.preference_widget_pages_dock),
+                        summary = stringResource(R.string.preference_widget_pages_dock_summary),
+                        value = widgetPagesDock,
+                        onValueChanged = {
+                            viewModel.setWidgetPagesDock(it)
+                        }
+                    )
+                }
                 SwitchPreference(
                     title = stringResource(R.string.preference_widgets_on_home_screen),
                     summary = stringResource(R.string.preference_widgets_on_home_screen_summary),
@@ -151,8 +162,8 @@ fun HomescreenSettingsScreen() {
                         viewModel.setWidgetsOnHomeScreen(it)
                     })
                 SwitchPreference(
-                    title = stringResource(id = R.string.preference_edit_button),
-                    summary = stringResource(id = R.string.preference_widgets_edit_button_summary),
+                    title = stringResource(id = R.string.preference_widgets_add_button),
+                    summary = stringResource(id = R.string.preference_widgets_add_button_summary),
                     value = editButton == true,
                     onValueChanged = {
                         viewModel.setWidgetEditButton(it)

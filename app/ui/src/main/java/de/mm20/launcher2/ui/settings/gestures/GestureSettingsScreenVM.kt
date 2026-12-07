@@ -110,9 +110,7 @@ internal class GestureSettingsScreenVM : ViewModel(), KoinComponent {
             for (target in WidgetScreenTarget.entries) {
                 // Never offer the default screen as an option when widgets on home is enabled
                 if (home && target == WidgetScreenTarget.Default) continue
-                val widgets = widgetRepository.get(
-                    parent = target.id,
-                ).first()
+                val widgets = widgetRepository.get(target.id).first()
 
                 options += WidgetPageOption(
                     widgets = widgets,

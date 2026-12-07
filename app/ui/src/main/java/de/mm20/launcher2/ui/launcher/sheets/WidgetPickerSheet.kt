@@ -3,6 +3,7 @@ package de.mm20.launcher2.ui.launcher.sheets
 import android.app.Activity
 import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
@@ -12,13 +13,16 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,14 +30,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DockedSearchBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,21 +49,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -65,15 +78,8 @@ import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.DismissableBottomSheet
 import de.mm20.launcher2.ui.ktx.animateShapeAsState
-import de.mm20.launcher2.widgets.AppWidget
-import de.mm20.launcher2.widgets.AppWidgetConfig
-import de.mm20.launcher2.widgets.AppsWidget
-import de.mm20.launcher2.widgets.CalendarWidget
-import de.mm20.launcher2.widgets.MusicWidget
-import de.mm20.launcher2.widgets.NotesWidget
-import de.mm20.launcher2.widgets.WeatherWidget
-import de.mm20.launcher2.widgets.Widget
-import java.util.UUID
+import de.mm20.launcher2.ui.launcher.widgets.WidgetSpans
+import de.mm20.launcher2.ui.launcher.widgets.spans
 import kotlin.math.roundToInt
 
 class BindAndConfigureAppWidgetActivity : Activity() {
@@ -218,52 +224,52 @@ class BindAndConfigureAppWidgetActivity : Activity() {
     }
 }
 
-private class BindAndConfigureAppWidgetContract(
-    private val density: Density,
-) : ActivityResultContract<AppWidgetProviderInfo, Widget?>() {
+data class BoundAppWidget(
+    val appWidgetId: Int,
+    val info: AppWidgetProviderInfo,
+)
+
+private class BindAndConfigureAppWidgetContract : ActivityResultContract<AppWidgetProviderInfo, BoundAppWidget?>() {
     override fun createIntent(context: Context, input: AppWidgetProviderInfo): Intent {
         return Intent(context, BindAndConfigureAppWidgetActivity::class.java).apply {
             putExtra(BindAndConfigureAppWidgetActivity.ExtraAppWidgetProviderInfo, input)
         }
     }
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Widget? {
-        if (resultCode == Activity.RESULT_OK) {
-            val widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID)
-            val widgetProviderInfo = intent?.extras?.getParcelable<AppWidgetProviderInfo>(
-                BindAndConfigureAppWidgetActivity.ExtraAppWidgetProviderInfo
-            )
-
-            if (widgetId != null && widgetProviderInfo != null) {
-                return AppWidget(
-                    id = UUID.randomUUID(),
-                    config = AppWidgetConfig(
-                        height = with(density) { widgetProviderInfo.minHeight.toDp() }.value.toInt(),
-                        width = with(density) { widgetProviderInfo.minWidth.toDp() }.value.toInt(),
-                        widgetId = widgetId,
-                    ),
-                )
-            } else {
-                Log.e(
-                    "MM20",
-                    "Could not parse widget result: widgetId=$widgetId, widgetProviderInfo=$widgetProviderInfo"
-                )
-            }
-        } else {
+    override fun parseResult(resultCode: Int, intent: Intent?): BoundAppWidget? {
+        if (resultCode != Activity.RESULT_OK) {
             Log.e("MM20", "Widget result was not OK")
+            return null
         }
-        return null
+        val widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID)
+        val widgetProviderInfo = intent?.extras?.getParcelable<AppWidgetProviderInfo>(
+            BindAndConfigureAppWidgetActivity.ExtraAppWidgetProviderInfo
+        )
+        if (widgetId == null || widgetProviderInfo == null) {
+            Log.e(
+                "MM20",
+                "Could not parse widget result: widgetId=$widgetId, widgetProviderInfo=$widgetProviderInfo"
+            )
+            return null
+        }
+        return BoundAppWidget(widgetId, widgetProviderInfo)
     }
-
 }
+
+// Cell grid the picked widget will be placed in; used for the size labels and previews.
+data class WidgetGridSpec(
+    val columns: Int,
+    val cellSize: Dp,
+)
+
+private val MaxPreviewHeight = 200.dp
 
 @Composable
 fun WidgetPickerSheet(
     expanded: Boolean,
-    includeBuiltinWidgets: Boolean = true,
-    title: String = stringResource(R.string.widget_pick_widget),
-    onWidgetSelected: (Widget) -> Unit,
-    onDismiss: () -> Unit
+    onWidgetSelected: (BoundAppWidget) -> Unit,
+    onDismiss: () -> Unit,
+    gridSpec: WidgetGridSpec? = null,
 ) {
 
     DismissableBottomSheet(
@@ -275,7 +281,7 @@ fun WidgetPickerSheet(
         val viewModel: WidgetPickerSheetVM = viewModel(factory = WidgetPickerSheetVM.Factory)
 
         val bindAppWidgetStarter =
-            rememberLauncherForActivityResult(BindAndConfigureAppWidgetContract(density)) {
+            rememberLauncherForActivityResult(BindAndConfigureAppWidgetContract()) {
                 if (it != null) {
                     onWidgetSelected(it)
                     onDismiss()
@@ -296,7 +302,6 @@ fun WidgetPickerSheet(
         val middleShape = xs
         val singleShape = md
 
-
         val appWidgetGroups by viewModel.appWidgetGroups.collectAsState(emptyList())
         val expandAllGroups by viewModel.expandAllGroups.collectAsState(false)
 
@@ -304,7 +309,8 @@ fun WidgetPickerSheet(
 
         val query by viewModel.searchQuery.collectAsState("")
 
-        val builtIn by viewModel.builtInWidgets.collectAsState(emptyList())
+        var selected by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -363,60 +369,6 @@ fun WidgetPickerSheet(
                 ) {
                 }
             }
-            if (includeBuiltinWidgets) {
-                itemsIndexed(builtIn) { i, it ->
-                    val shape = when {
-                        builtIn.size == 1 -> singleShape
-                        i == 0 -> topShape
-                        i == builtIn.lastIndex -> bottomShape
-                        else -> middleShape
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(shape)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceBright,
-                            )
-                            .clickable {
-                                val id = UUID.randomUUID()
-                                val widget = when (it.type) {
-                                    WeatherWidget.Type -> WeatherWidget(id)
-                                    CalendarWidget.Type -> CalendarWidget(id)
-                                    MusicWidget.Type -> MusicWidget(id)
-                                    AppsWidget.Type -> AppsWidget(id)
-                                    NotesWidget.Type -> NotesWidget(id)
-                                    else -> return@clickable
-                                }
-                                onWidgetSelected(widget)
-                                onDismiss()
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    when (it.type) {
-                                        WeatherWidget.Type -> R.drawable.light_mode_24px
-                                        CalendarWidget.Type -> R.drawable.today_24px
-                                        MusicWidget.Type -> R.drawable.music_note_24px
-                                        AppsWidget.Type -> R.drawable.apps_24px
-                                        NotesWidget.Type -> R.drawable.sticky_note_2_24px
-                                        else -> R.drawable.widgets_24px
-                                    }
-                                ),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = it.label,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
-            }
             for (group in appWidgetGroups) {
                 val expanded = viewModel.expandedGroup.value == group.packageName || expandAllGroups
                 item(
@@ -451,13 +403,21 @@ fun WidgetPickerSheet(
                             modifier = Modifier
                                 .size(24.dp),
 
-                        )
-                        Text(
+                            )
+                        Column(
                             modifier = Modifier.weight(1f),
-                            text = group.appName,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        ) {
+                            Text(
+                                text = group.appName,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = pluralStringResource(R.plurals.widget_picker_widget_count, group.widgets.size, group.widgets.size),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         val rotate by animateFloatAsState(
                             if (expanded) 180f else 0f, label = "expandIcon"
                         )
@@ -476,8 +436,11 @@ fun WidgetPickerSheet(
                         key = { _, it -> it }
                     ) { i, it ->
                         val shape = if (i == group.widgets.lastIndex) bottomShape else middleShape
-                        val previewImage = remember(it.provider) {
-                            it.loadPreviewImage(context, (160f * density.density).roundToInt())
+                        val isSelected = selected?.provider == it.provider && selected?.profile == it.profile
+                        val spans = remember(it, gridSpec) {
+                            gridSpec?.let { spec ->
+                                it.spans(with(density) { spec.cellSize.toPx() }, spec.columns)
+                            }
                         }
                         val icon = remember(it.provider) {
                             it.loadIcon(context, (160f * density.density).roundToInt())
@@ -489,19 +452,17 @@ fun WidgetPickerSheet(
                                 .clip(shape)
                                 .background(MaterialTheme.colorScheme.surfaceBright)
                                 .clickable {
-                                    bindAppWidgetStarter.launch(it)
+                                    selected = if (isSelected) null else it
                                 }
                         ) {
-                            if (previewImage != null) {
-                                AsyncImage(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(it.minHeight.dp.coerceIn(60.dp, 200.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .padding(16.dp),
-                                    model = previewImage, contentDescription = null
-                                )
-                            }
+                            WidgetPreview(
+                                info = it,
+                                size = previewSize(it, spans, gridSpec),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(16.dp),
+                            )
 
                             Row(
                                 modifier = Modifier.padding(16.dp),
@@ -523,10 +484,18 @@ fun WidgetPickerSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (spans != null) {
+                                        Text(
+                                            text = stringResource(R.string.widget_size, spans.width, spans.height),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     if (isAtLeastApiLevel(31)) {
                                         val description = it.loadDescription(context)
                                         if (!description.isNullOrBlank()) {
-                                            Text(description.toString(),
+                                            Text(
+                                                description.toString(),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -547,10 +516,105 @@ fun WidgetPickerSheet(
                                     )
                                 }
                             }
+                            AnimatedVisibility(isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Button(
+                                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                        onClick = { bindAppWidgetStarter.launch(it) },
+                                    ) {
+                                        Icon(
+                                            painterResource(R.drawable.add_20px),
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .padding(end = ButtonDefaults.IconSpacing)
+                                                .size(ButtonDefaults.IconSize),
+                                        )
+                                        Text(stringResource(R.string.widget_picker_add))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun previewSize(
+    info: AppWidgetProviderInfo,
+    spans: WidgetSpans?,
+    gridSpec: WidgetGridSpec?,
+): DpSize {
+    if (spans != null && gridSpec != null) {
+        return DpSize(gridSpec.cellSize * spans.width, gridSpec.cellSize * spans.height)
+    }
+    return with(LocalDensity.current) {
+        DpSize(info.minWidth.toDp(), info.minHeight.toDp())
+    }
+}
+
+// Renders the provider's preview layout like the stock picker, falling back to its preview image or icon.
+@Composable
+private fun WidgetPreview(
+    info: AppWidgetProviderInfo,
+    size: DpSize,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val scale = minOf(1f, maxWidth / size.width, MaxPreviewHeight / size.height)
+        Box(
+            modifier = Modifier.size(size * scale),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isAtLeastApiLevel(31) && info.previewLayout != 0) {
+                AndroidView(
+                    modifier = Modifier
+                        .requiredSize(size)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    factory = {
+                        AppWidgetHostView(it).apply {
+                            setAppWidget(AppWidgetManager.INVALID_APPWIDGET_ID, info)
+                            updateAppWidget(RemoteViews(info.provider.packageName, info.previewLayout))
+                        }
+                    },
+                )
+            } else {
+                val image = remember(info.provider) {
+                    info.loadPreviewImage(context, (160f * density.density).roundToInt())
+                        ?: info.loadIcon(context, (160f * density.density).roundToInt())
+                }
+                AsyncImage(
+                    modifier = Modifier.matchParentSize(),
+                    model = image,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            // Previews are pictures; keep their views from taking taps meant for the list item.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent()
+                        }
+                    }
+            )
         }
     }
 }

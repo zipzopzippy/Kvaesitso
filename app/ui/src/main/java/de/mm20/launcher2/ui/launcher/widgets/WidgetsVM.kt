@@ -1,6 +1,5 @@
 package de.mm20.launcher2.ui.launcher.widgets
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -8,67 +7,88 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import de.mm20.launcher2.preferences.ui.UiSettings
 import de.mm20.launcher2.widgets.Widget
 import de.mm20.launcher2.widgets.WidgetRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.UUID
 
 class WidgetsVM(
-    private val parentId: UUID?,
+    private val parentId: UUID,
 ) : ViewModel(), KoinComponent {
     private val widgetRepository: WidgetRepository by inject()
-
     private val uiSettings: UiSettings by inject()
 
-    val editButton = uiSettings.widgetEditButton
+    val addButton = uiSettings.widgetEditButton
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
-    val widgets = widgetRepository.get(parent = parentId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+    val columns: StateFlow<Int?> = uiSettings.gridSettings
+        .map { it.columnCount }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun addWidget(widget: Widget, index: Int? = null) {
-        val widgets = widgets.value.toMutableList()
-        if (index == null) {
-            widgets.add(widget)
-        } else {
-            widgets.add(index.coerceAtMost(widgets.size), widget)
+    // Edits show up here right away; the database write catches up in the background.
+    private val _widgets = MutableStateFlow<List<Widget>?>(null)
+    val widgets: StateFlow<List<Widget>?> = _widgets
+
+    init {
+        viewModelScope.launch {
+            combine(widgetRepository.get(parentId), uiSettings.gridSettings) { widgets, grid ->
+                fitToColumns(widgets, grid.columnCount)
+            }.collect {
+                _widgets.value = it
+            }
         }
-        widgetRepository.set(widgets, parentId)
+    }
+
+    private fun commit(widgets: List<Widget>) {
+        _widgets.value = widgets
+        widgetRepository.set(parentId, widgets)
+    }
+
+    internal fun addWidget(appWidgetId: Int, spans: WidgetSpans, preferred: GridRect?) {
+        val widgets = _widgets.value ?: return
+        val columns = columns.value ?: return
+        val preferredRect = preferred
+            ?.copy(width = spans.width.coerceAtMost(columns), height = spans.height)
+            ?.let { it.copy(x = it.x.coerceAtMost(columns - it.width)) }
+            ?.takeIf { rect -> widgets.none { it.rect.overlaps(rect) } }
+        val rect = preferredRect ?: findFreeSpot(widgets, columns, spans.width, spans.height)
+        commit(
+            widgets + Widget(
+                id = UUID.randomUUID(),
+                appWidgetId = appWidgetId,
+                x = rect.x,
+                y = rect.y,
+                width = rect.width,
+                height = rect.height,
+            )
+        )
+    }
+
+    internal fun moveWidget(widget: Widget, rect: GridRect) {
+        val widgets = _widgets.value ?: return
+        commit(placeWidget(widgets, widget.withRect(rect)))
     }
 
     fun removeWidget(widget: Widget) {
-        widgetRepository.delete(widget)
+        val widgets = _widgets.value ?: return
+        commit(widgets.filter { it.id != widget.id })
     }
 
-    fun updateWidget(widget: Widget) {
-        widgetRepository.update(widget)
+    fun restoreWidget(widget: Widget) {
+        val widgets = _widgets.value ?: return
+        commit(placeWidget(widgets, widget))
     }
 
-    fun moveUp(index: Int) {
-        val widgets = widgets.value.toMutableList()
-        val widget = widgets.removeAt(index)
-        widgets.add(index - 1, widget)
-        widgetRepository.set(widgets, parentId)
-    }
-
-    fun moveDown(index: Int) {
-        val widgets = widgets.value.toMutableList()
-        val widget = widgets.removeAt(index)
-        widgets.add(index + 1, widget)
-        widgetRepository.set(widgets, parentId)
-    }
-
-    companion object : KoinComponent {
-        fun Factory(parentId: String) = viewModelFactory {
+    companion object {
+        fun Factory(parentId: UUID) = viewModelFactory {
             initializer {
-                val id = try {
-                    UUID.fromString(parentId)
-                } catch (e: IllegalArgumentException) {
-                    Log.e("WidgetsVM", "Invalid parentId: $parentId", e)
-                    null
-                }
-                WidgetsVM(id)
+                WidgetsVM(parentId)
             }
         }
     }
