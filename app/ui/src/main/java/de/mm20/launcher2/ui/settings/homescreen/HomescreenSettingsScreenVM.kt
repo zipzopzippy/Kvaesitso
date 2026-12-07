@@ -145,6 +145,13 @@ class HomescreenSettingsScreenVM(
         uiSettings.setDockAboveSearchBar(centered)
     }
 
+    val widgetPagesDock = uiSettings.widgetPagesDock
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
+
+    fun setWidgetPagesDock(show: Boolean) {
+        uiSettings.setWidgetPagesDock(show)
+    }
+
     val fixedRotation = uiSettings.orientation.map { it != ScreenOrientation.Auto }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
