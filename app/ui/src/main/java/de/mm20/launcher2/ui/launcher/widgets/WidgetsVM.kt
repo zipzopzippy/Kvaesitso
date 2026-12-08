@@ -50,14 +50,12 @@ class WidgetsVM(
         widgetRepository.set(parentId, widgets)
     }
 
-    internal fun addWidget(appWidgetId: Int, spans: WidgetSpans, preferred: GridRect?) {
-        val widgets = _widgets.value ?: return
-        val columns = columns.value ?: return
-        val preferredRect = preferred
-            ?.copy(width = spans.width.coerceAtMost(columns), height = spans.height)
-            ?.let { it.copy(x = it.x.coerceAtMost(columns - it.width)) }
-            ?.takeIf { rect -> widgets.none { it.rect.overlaps(rect) } }
-        val rect = preferredRect ?: findFreeSpot(widgets, columns, spans.width, spans.height)
+    // Returns false when the widget doesn't fit, not even at its minimum size.
+    internal fun addWidget(appWidgetId: Int, spans: WidgetSpans, preferred: GridRect?, maxRows: Int?): Boolean {
+        val widgets = _widgets.value ?: return false
+        val columns = columns.value ?: return false
+        val rect = findFreeSpot(widgets, columns, spans.width to spans.height, spans.minWidth to spans.minHeight, preferred, maxRows)
+            ?: return false
         commit(
             widgets + Widget(
                 id = UUID.randomUUID(),
@@ -68,11 +66,19 @@ class WidgetsVM(
                 height = rect.height,
             )
         )
+        return true
     }
 
-    internal fun moveWidget(widget: Widget, rect: GridRect) {
-        val widgets = _widgets.value ?: return
-        commit(placeWidget(widgets, widget.withRect(rect)))
+    // Returns false and leaves the layout as it is if pushing the other widgets aside would move one past the last row.
+    internal fun moveWidget(widget: Widget, rect: GridRect, maxRows: Int?): Boolean {
+        val widgets = _widgets.value ?: return false
+        val placed = placeWidget(widgets, widget.withRect(rect))
+        if (maxRows != null) {
+            val limit = maxOf(maxRows, widgets.maxOf { it.rect.bottom })
+            if (placed.any { it.rect.bottom > limit }) return false
+        }
+        commit(placed)
+        return true
     }
 
     fun removeWidget(widget: Widget) {
@@ -80,9 +86,28 @@ class WidgetsVM(
         commit(widgets.filter { it.id != widget.id })
     }
 
-    fun restoreWidget(widget: Widget) {
-        val widgets = _widgets.value ?: return
-        commit(placeWidget(widgets, widget))
+    // Puts the widget back where it was if that spot is still free, else like a new widget; never moves others.
+    // Returns false when it doesn't fit, not even at its minimum size.
+    internal fun restoreWidget(widget: Widget, minWidth: Int, minHeight: Int, maxRows: Int?): Boolean {
+        val widgets = _widgets.value ?: return false
+        val columns = columns.value ?: return false
+        val rect = findFreeSpot(widgets, columns, widget.width to widget.height, minWidth to minHeight, widget.rect, maxRows)
+            ?: return false
+        commit(widgets + widget.withRect(rect))
+        return true
+    }
+
+    private fun findFreeSpot(
+        widgets: List<Widget>,
+        columns: Int,
+        size: Pair<Int, Int>,
+        minSize: Pair<Int, Int>,
+        preferred: GridRect?,
+        maxRows: Int?,
+    ): GridRect? {
+        return listOf(size, minSize).firstNotNullOfOrNull { (width, height) ->
+            findFreeSpot(widgets, columns, width, height, maxRows, preferred)
+        }
     }
 
     companion object {
