@@ -21,17 +21,30 @@ internal fun Widget.withRect(rect: GridRect): Widget {
     return copy(x = rect.x, y = rect.y, width = rect.width, height = rect.height)
 }
 
-// Scans rows top to bottom; there is always room below the last widget, so this terminates.
-internal fun findFreeSpot(widgets: List<Widget>, columns: Int, width: Int, height: Int): GridRect {
+// Tries [preferred] first, then scans rows top to bottom. Without a row limit there is always room below the last widget.
+internal fun findFreeSpot(
+    widgets: List<Widget>,
+    columns: Int,
+    width: Int,
+    height: Int,
+    maxRows: Int?,
+    preferred: GridRect? = null,
+): GridRect? {
     val w = width.coerceAtMost(columns)
+    fun isFree(rect: GridRect) = widgets.none { it.rect.overlaps(rect) }
+    preferred
+        ?.let { GridRect(it.x.coerceAtMost(columns - w), it.y, w, height) }
+        ?.takeIf { (maxRows == null || it.bottom <= maxRows) && isFree(it) }
+        ?.let { return it }
     var y = 0
-    while (true) {
+    while (maxRows == null || y + height <= maxRows) {
         for (x in 0..columns - w) {
             val rect = GridRect(x, y, w, height)
-            if (widgets.none { it.rect.overlaps(rect) }) return rect
+            if (isFree(rect)) return rect
         }
         y++
     }
+    return null
 }
 
 // Puts [placed] where it is and pushes every widget it would cover further down, top to bottom.

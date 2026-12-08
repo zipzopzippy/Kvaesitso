@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.mm20.launcher2.crashreporter.CrashReporter
 import de.mm20.launcher2.services.widgets.WidgetsService
+import de.mm20.launcher2.ui.launcher.widgets.external.LauncherAppWidgetHost
 import kotlinx.coroutines.awaitCancellation
 import org.koin.compose.koinInject
 
@@ -24,7 +25,7 @@ fun ProvideAppWidgetHost(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
-    val widgetHost = remember { AppWidgetHost(context.applicationContext, 44203) }
+    val widgetHost = remember { LauncherAppWidgetHost(context.applicationContext, 44203) }
     val widgetsService: WidgetsService = koinInject()
     LaunchedEffect(widgetHost) {
         widgetsService.deleteUnusedAppWidgetIds(widgetHost)
