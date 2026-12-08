@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.widgets.external
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
 import android.os.Bundle
@@ -16,8 +17,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.iterator
@@ -36,8 +40,18 @@ fun AppWidgetHost(
     borderless: Boolean = false,
     useThemeColors: Boolean = false,
     onLightBackground: Boolean = false,
+    roundedCorners: Boolean = false,
 ) {
     val padding = if (borderless) 0 else 8.dp.toPixels().roundToInt()
+
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    // The framework subtracts the default widget padding from the sizes reported to the widget, so add back whatever part of it the view doesn't actually have.
+    val defaultPadding = remember(widgetInfo.provider) {
+        AppWidgetHostView.getDefaultPaddingForWidget(context, widgetInfo.provider, null)
+    }
+    val extraWidth = (defaultPadding.left + defaultPadding.right - 2 * padding) / density
+    val extraHeight = (defaultPadding.top + defaultPadding.bottom - 2 * padding) / density
 
     val colorScheme = MaterialTheme.colorScheme
     val appWidgetHost = LocalAppWidgetHost.current
@@ -45,8 +59,8 @@ fun AppWidgetHost(
     BoxWithConstraints(
         modifier = modifier,
     ) {
-        val maxWidth = maxWidth
-        val maxHeight = maxHeight
+        val reportedWidth = maxWidth.value + extraWidth
+        val reportedHeight = maxHeight.value + extraHeight
         key(widgetId) {
             AndroidView(
                 modifier = modifier
@@ -57,6 +71,7 @@ fun AppWidgetHost(
                     return@AndroidView view
                 },
                 update = {
+                    (it as LauncherAppWidgetHostView).enforceRoundedCorners = roundedCorners
                     if (isAtLeastApiLevel(29)) {
                         it.setOnLightBackground(onLightBackground)
                     }
@@ -69,15 +84,15 @@ fun AppWidgetHost(
                         }
                         it.updateAppWidgetSize(
                             Bundle(),
-                            arrayListOf(SizeF(maxWidth.value, maxHeight.value))
+                            arrayListOf(SizeF(reportedWidth, reportedHeight))
                         )
                     } else {
                         it.updateAppWidgetSize(
                             null,
-                            maxWidth.value.roundToInt(),
-                            maxHeight.value.roundToInt(),
-                            maxWidth.value.roundToInt(),
-                            maxHeight.value.roundToInt(),
+                            reportedWidth.roundToInt(),
+                            reportedHeight.roundToInt(),
+                            reportedWidth.roundToInt(),
+                            reportedHeight.roundToInt(),
                         )
                         // Workaround to force update of the widget view
                         it.updateAppWidgetOptions(Bundle())

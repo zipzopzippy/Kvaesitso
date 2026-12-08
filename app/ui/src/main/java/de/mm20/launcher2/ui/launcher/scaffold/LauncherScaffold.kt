@@ -125,6 +125,11 @@ import de.mm20.launcher2.ui.launcher.scaffold.animation.PushScaffoldAnimationCon
 import de.mm20.launcher2.ui.launcher.scaffold.animation.RubberbandScaffoldAnimationController
 import de.mm20.launcher2.ui.launcher.scaffold.animation.ScaffoldAnimationController
 import de.mm20.launcher2.ui.launcher.scaffold.animation.ZoomInScaffoldAnimationController
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import de.mm20.launcher2.preferences.ui.UiSettings
+import de.mm20.launcher2.ui.launcher.widgets.clock.parts.FavoritesPartProvider
+import org.koin.compose.koinInject
 import de.mm20.launcher2.ui.launcher.scaffold.components.ScaffoldComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
 import de.mm20.launcher2.ui.launcher.search.SearchVM
@@ -333,6 +338,13 @@ internal class LauncherScaffoldState(
     private var secondaryPageSearchBarOffset by mutableFloatStateOf(0f)
 
     var isSearchBarFocused by mutableStateOf(config.homeComponent is SearchComponent)
+
+    // Height of the pinned dock including its gap above the search bar, for padding page content above it.
+    var pinnedDockHeight by mutableIntStateOf(0)
+        internal set
+
+    var dockEnabled by mutableStateOf(false)
+        internal set
 
     val statusBarScrim by derivedStateOf {
         !isAtTop
@@ -1405,6 +1417,14 @@ internal fun LauncherScaffold(
                     .asPaddingValues(),
             )
 
+            PinnedDockLayer(
+                state = state,
+                config = config,
+                insets = systemBarInsets
+                    .let { if (config.searchBarStyle == SearchBarStyle.Hidden) it else it.add(searchBarInsets) }
+                    .asPaddingValues(),
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1631,6 +1651,52 @@ private fun SecondaryPage(
         for ((k, v) in composables) {
             if (k == component) continue
             v.invoke(modifier, insets, state)
+        }
+    }
+}
+
+// Drawn outside both pages: between two pages that show the dock it doesn't move, otherwise it moves with the page it belongs to.
+@Composable
+private fun PinnedDockLayer(
+    state: LauncherScaffoldState,
+    config: ScaffoldConfiguration,
+    insets: PaddingValues,
+) {
+    val uiSettings: UiSettings = koinInject()
+    LaunchedEffect(Unit) {
+        uiSettings.dock.collect { state.dockEnabled = it }
+    }
+
+    val onHome = config.homeComponent.showsPinnedDock(state)
+    val component = state.currentComponent
+    val onPage = component?.showsPinnedDock(state) == true
+    if (!onHome && !onPage && !state.dockEnabled) return
+    val dockProvider = remember { FavoritesPartProvider() }
+
+    val animation = when {
+        // Kept composed out of the viewport while the dock is on, so pages know its height before it first shows.
+        !onHome && !onPage -> Modifier.offset { IntOffset(x = state.size.width.toInt(), y = 0) }
+        onHome && (component == null || onPage) -> Modifier
+        onHome -> Modifier.homePageAnimation(state, Color.Transparent)
+        else -> Modifier.secondaryPageAnimation(state, Color.Transparent)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(animation)
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(insets)
+                .fillMaxWidth()
+                .onSizeChanged { state.pinnedDockHeight = it.height }
+                .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+        ) {
+            CompositionLocalProvider(LocalScaffoldPage provides ScaffoldPage.Home) {
+                dockProvider.Component(false)
+            }
         }
     }
 }
