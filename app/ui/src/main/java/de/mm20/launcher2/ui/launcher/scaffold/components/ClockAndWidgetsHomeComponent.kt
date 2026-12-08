@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -46,17 +47,16 @@ import de.mm20.launcher2.ui.ktx.toDp
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
 import de.mm20.launcher2.ui.launcher.widgets.WidgetGrid
 import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
-import de.mm20.launcher2.ui.launcher.widgets.clock.parts.FavoritesPartProvider
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
     private var editClock by mutableStateOf(false)
     private var editingWidgets by mutableStateOf(false)
+    private var pinnedDock by mutableStateOf(false)
     private val scrollState = ScrollState(0)
+
+    override fun showsPinnedDock(state: LauncherScaffoldState): Boolean = pinnedDock
 
     override val isAtTop: State<Boolean?> = derivedStateOf {
         !scrollState.canScrollBackward
@@ -86,8 +86,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         // Personal build: dock pinned just above the search bar (see MODIFICATIONS.md)
         val dockAboveSearchBar by remember { clockWidgetSettings.dockAboveSearchBar }.collectAsState(false)
         val pinDock = dockAboveSearchBar && fillHeight != true && !editClock
-        val pinnedDockProvider = remember { FavoritesPartProvider() }
-        var pinnedDockHeight by remember { mutableIntStateOf(0) }
+        SideEffect { pinnedDock = pinDock }
 
         val topPadding by animateDpAsState(if (editClock) 80.dp else 0.dp)
         val previousScroll = remember { mutableIntStateOf(scrollState.value) }
@@ -104,17 +103,14 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         }
         val isScrolledToTop by remember { derivedStateOf { scrollState.value == 0 } }
 
-        // Personal build: one container owns the home page modifier (taps, page animation) so the
-        // pinned dock can sit on top of the column without swallowing the clock's taps.
-        Box(modifier = modifier) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = modifier
                 .verticalScroll(scrollState, enabled = !state.isDragged)
                 .padding(horizontal = 8.dp)
                 .padding(top = topPadding)
                 .padding(insets)
-                .padding(bottom = if (pinDock) pinnedDockHeight.toDp() else 0.dp),
+                // Assumes the pinned dock is drawn over the bottom of this column.
+                .padding(bottom = if (pinDock) state.pinnedDockHeight.toDp() else 0.dp),
         ) {
             val bottomPadding by animateDpAsState(
                 if (fillHeight == true && isScrolledToTop) insets.calculateBottomPadding()
@@ -154,19 +150,6 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     )
                 },
             )
-        }
-        if (pinDock) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(insets)
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
-                    .onSizeChanged { pinnedDockHeight = it.height }
-            ) {
-                pinnedDockProvider.Component(false)
-            }
-        }
         }
         if (editClock) {
             BackHandler {

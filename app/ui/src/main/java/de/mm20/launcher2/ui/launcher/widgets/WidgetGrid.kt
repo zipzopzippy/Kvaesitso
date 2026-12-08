@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -85,6 +86,7 @@ import de.mm20.launcher2.ui.base.LocalAppWidgetHost
 import de.mm20.launcher2.ui.launcher.sheets.WidgetGridSpec
 import de.mm20.launcher2.ui.launcher.sheets.WidgetPickerSheet
 import de.mm20.launcher2.ui.launcher.widgets.external.AppWidgetHost
+import de.mm20.launcher2.ui.launcher.widgets.external.appWidgetCornerRadius
 import de.mm20.launcher2.ui.locals.LocalPreferDarkContentOverWallpaper
 import de.mm20.launcher2.ui.locals.LocalSnackbarHostState
 import de.mm20.launcher2.ui.theme.transparency.transparency
@@ -118,7 +120,9 @@ fun WidgetGrid(
     scrollState: ScrollState,
     onEditingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    minHeight: Dp = 0.dp,
+    // A fixed page height: widgets have to fit inside it and the grid never grows past it.
+    // Without one the grid grows downwards with a spare row for dropping and adding.
+    height: Dp? = null,
     menuItems: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -127,6 +131,10 @@ fun WidgetGrid(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = LocalSnackbarHostState.current
     val appWidgetHost = LocalAppWidgetHost.current
+    // Widgets are clipped to the system widget radius (Android 12+); frames and outlines follow it.
+    val widgetCornerRadius = remember(context, density) {
+        with(density) { appWidgetCornerRadius(context).toDp() }
+    }
 
     val viewModel: WidgetsVM = viewModel(
         key = "widget-grid-$parentId",
@@ -166,7 +174,13 @@ fun WidgetGrid(
     val widgetList = widgets ?: return
     val columnCount = columns ?: return
 
-    fun removeWidget(widget: Widget) {
+    fun showNoRoom() {
+        lifecycleOwner.lifecycleScope.launch {
+            snackbarHostState.showSnackbar(context.getString(R.string.widget_no_room))
+        }
+    }
+
+    fun removeWidget(widget: Widget, minSpans: WidgetSpans?, rowLimit: Int?) {
         selectedId = null
         viewModel.removeWidget(widget)
         lifecycleOwner.lifecycleScope.launch {
@@ -175,10 +189,19 @@ fun WidgetGrid(
                 actionLabel = context.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.restoreWidget(widget)
-            } else {
+            if (result != SnackbarResult.ActionPerformed) {
                 appWidgetHost.deleteAppWidgetId(widget.appWidgetId)
+                return@launch
+            }
+            val restored = viewModel.restoreWidget(
+                widget = widget,
+                minWidth = minSpans?.minWidth ?: widget.width,
+                minHeight = minSpans?.minHeight ?: widget.height,
+                maxRows = rowLimit,
+            )
+            if (!restored) {
+                appWidgetHost.deleteAppWidgetId(widget.appWidgetId)
+                snackbarHostState.showSnackbar(context.getString(R.string.widget_no_room))
             }
         }
     }
@@ -211,17 +234,18 @@ fun WidgetGrid(
             val cellSize = maxWidth / columnCount
             val cellPx = with(density) { cellSize.toPx() }
             val rows = widgetList.maxOfOrNull { it.rect.bottom } ?: 0
-            // A spare row below the last widget to drop into and to long press for the add menu.
-            val gridHeight = maxOf(
-                cellSize * (rows + 1),
-                minHeight - with(density) { (if (addButton == true) addButtonHeight else 0).toDp() },
-            )
+            val pageHeight = height?.let {
+                it - with(density) { (if (addButton == true) addButtonHeight else 0).toDp() }
+            }
+            val rowLimit = pageHeight?.let { (it / cellSize).toInt().coerceAtLeast(1) }
+            // Widgets placed before the page had a fixed size can reach past it; keep them reachable.
+            val gridHeight = if (pageHeight != null) maxOf(pageHeight, cellSize * rows) else cellSize * (rows + 1)
 
             val dragged = widgetList.find { it.id == draggedId }
-            val dropTarget = dragged?.let { snapToGrid(it, dragOffset, cellPx, columnCount) }
+            val dropTarget = dragged?.let { snapToGrid(it, dragOffset, cellPx, columnCount, rowLimit) }
 
-            LaunchedEffect(dragged != null) {
-                if (dragged == null) return@LaunchedEffect
+            LaunchedEffect(dragged != null && rowLimit == null) {
+                if (dragged == null || rowLimit != null) return@LaunchedEffect
                 val edge = with(density) { AutoScrollEdge.toPx() }
                 while (true) {
                     withFrameNanos { }
@@ -266,8 +290,9 @@ fun WidgetGrid(
                         val isDragged = draggedId == widget.id
                         WidgetCell(
                             widget = widget,
-                            rect = resizeState?.previewRect(cellPx, columnCount) ?: widget.rect,
+                            rect = resizeState?.previewRect(cellPx, columnCount, rowLimit) ?: widget.rect,
                             cellSize = cellSize,
+                            cornerRadius = widgetCornerRadius,
                             cellPx = cellPx,
                             isDragged = isDragged,
                             dragOffset = { dragOffset },
@@ -290,12 +315,16 @@ fun WidgetGrid(
                                 dragPointer = pointer
                             },
                             onDragEnd = {
-                                val target = snapToGrid(widget, dragOffset, cellPx, columnCount)
-                                if (target != widget.rect) viewModel.moveWidget(widget, target)
+                                val target = snapToGrid(widget, dragOffset, cellPx, columnCount, rowLimit)
+                                if (target != widget.rect && !viewModel.moveWidget(widget, target, rowLimit)) showNoRoom()
                                 draggedId = null
                                 selectedId = widget.id
                             },
-                            onRemove = { removeWidget(widget) },
+                            onRemove = {
+                                val spans = AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
+                                    ?.spans(cellPx, columnCount)
+                                removeWidget(widget, spans, rowLimit)
+                            },
                             onConfigure = { configureWidget(widget) },
                         )
                     }
@@ -310,7 +339,7 @@ fun WidgetGrid(
                             .border(
                                 2.dp,
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                MaterialTheme.shapes.large,
+                                RoundedCornerShape(widgetCornerRadius),
                             )
                     )
                 }
@@ -326,10 +355,11 @@ fun WidgetGrid(
                     if (spans != null) {
                         val resizeState = resize?.takeIf { it.widgetId == selected.id }
                         ResizeFrame(
-                            rect = resizeState?.previewRect(cellPx, columnCount) ?: selected.rect,
+                            rect = resizeState?.previewRect(cellPx, columnCount, rowLimit) ?: selected.rect,
                             spans = spans,
                             cellSize = cellSize,
                             cellPx = cellPx,
+                            cornerRadius = widgetCornerRadius + WidgetPadding,
                             onResizeStart = { edge ->
                                 resize = ResizeState(selected.id, selected.rect, edge, spans)
                             },
@@ -339,8 +369,8 @@ fun WidgetGrid(
                             onResizeEnd = {
                                 val state = resize
                                 if (state != null) {
-                                    val rect = state.previewRect(cellPx, columnCount)
-                                    if (rect != selected.rect) viewModel.moveWidget(selected, rect)
+                                    val rect = state.previewRect(cellPx, columnCount, rowLimit)
+                                    if (rect != selected.rect && !viewModel.moveWidget(selected, rect, rowLimit)) showNoRoom()
                                 }
                                 resize = null
                             },
@@ -381,11 +411,16 @@ fun WidgetGrid(
                 expanded = showPicker,
                 gridSpec = WidgetGridSpec(columnCount, cellSize),
                 onWidgetSelected = {
-                    viewModel.addWidget(
+                    val added = viewModel.addWidget(
                         appWidgetId = it.appWidgetId,
                         spans = it.info.spans(cellPx, columnCount),
                         preferred = pickerTarget,
+                        maxRows = rowLimit,
                     )
+                    if (!added) {
+                        appWidgetHost.deleteAppWidgetId(it.appWidgetId)
+                        showNoRoom()
+                    }
                 },
                 onDismiss = { showPicker = false },
             )
@@ -421,6 +456,7 @@ private fun WidgetCell(
     widget: Widget,
     rect: GridRect,
     cellSize: Dp,
+    cornerRadius: Dp,
     cellPx: Float,
     isDragged: Boolean,
     dragOffset: () -> Offset,
@@ -545,9 +581,10 @@ private fun WidgetCell(
                 borderless = true,
                 useThemeColors = true,
                 onLightBackground = LocalPreferDarkContentOverWallpaper.current,
+                roundedCorners = true,
             )
         } else {
-            WidgetLoadingFailed()
+            WidgetLoadingFailed(cornerRadius)
         }
 
         DropdownMenu(
@@ -573,13 +610,13 @@ private fun WidgetCell(
 }
 
 @Composable
-private fun WidgetLoadingFailed() {
+private fun WidgetLoadingFailed(cornerRadius: Dp) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 MaterialTheme.colorScheme.surfaceContainer.copy(alpha = MaterialTheme.transparency.surface),
-                MaterialTheme.shapes.large,
+                RoundedCornerShape(cornerRadius),
             )
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -604,6 +641,7 @@ private fun ResizeFrame(
     spans: WidgetSpans,
     cellSize: Dp,
     cellPx: Float,
+    cornerRadius: Dp,
     onResizeStart: (ResizeEdge) -> Unit,
     onResize: (Offset) -> Unit,
     onResizeEnd: () -> Unit,
@@ -624,12 +662,12 @@ private fun ResizeFrame(
             .offset { gridOffset(rect, cellPx) - IntOffset(handleOffset, handleOffset) }
             .size(cellSize * rect.width + HandleSize, cellSize * rect.height + HandleSize)
     ) {
+        // Drawn around the cell, outside the widget, so even square widgets stay inside it.
         Box(
             modifier = Modifier
                 .padding(HandleSize / 2)
                 .fillMaxSize()
-                .padding(WidgetPadding / 2)
-                .border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large)
+                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(cornerRadius))
         )
         val edges = buildList {
             if (horizontal) {
@@ -692,10 +730,11 @@ private fun gridOffset(rect: GridRect, cellPx: Float): IntOffset {
     return IntOffset((rect.x * cellPx).roundToInt(), (rect.y * cellPx).roundToInt())
 }
 
-private fun snapToGrid(widget: Widget, offset: Offset, cellPx: Float, columns: Int): GridRect {
+private fun snapToGrid(widget: Widget, offset: Offset, cellPx: Float, columns: Int, maxRows: Int?): GridRect {
+    val y = (widget.y + (offset.y / cellPx).roundToInt()).coerceAtLeast(0)
     return widget.rect.copy(
         x = (widget.x + (offset.x / cellPx).roundToInt()).coerceIn(0, columns - widget.width),
-        y = (widget.y + (offset.y / cellPx).roundToInt()).coerceAtLeast(0),
+        y = if (maxRows == null) y else y.coerceAtMost((maxRows - widget.height).coerceAtLeast(0)),
     )
 }
 
@@ -704,7 +743,7 @@ private fun clampSpan(value: Int, min: Int, max: Int): Int {
     return value.coerceAtLeast(min).coerceAtMost(max).coerceAtLeast(1)
 }
 
-private fun ResizeState.previewRect(cellPx: Float, columns: Int): GridRect {
+private fun ResizeState.previewRect(cellPx: Float, columns: Int, maxRows: Int?): GridRect {
     fun cells(px: Float) = (px / cellPx).roundToInt()
     return when (edge) {
         ResizeEdge.Right -> start.copy(
@@ -729,7 +768,8 @@ private fun ResizeState.previewRect(cellPx: Float, columns: Int): GridRect {
             height = clampSpan(
                 cells(start.height * cellPx + delta.y),
                 spans.minHeight,
-                spans.maxHeight,
+                // A widget already reaching past the last row keeps its height but can't grow.
+                if (maxRows == null) spans.maxHeight else minOf(spans.maxHeight, maxOf(maxRows - start.y, start.height)),
             )
         )
 

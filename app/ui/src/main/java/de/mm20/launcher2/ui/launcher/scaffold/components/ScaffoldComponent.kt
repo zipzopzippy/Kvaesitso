@@ -56,6 +56,9 @@ internal abstract class ScaffoldComponent {
 
     open val reverseScrolling: Boolean = false
 
+    // Whether this page shows the dock pinned above the search bar.
+    open fun showsPinnedDock(state: LauncherScaffoldState): Boolean = false
+
     @Composable
     abstract fun Component(
         modifier: Modifier,
