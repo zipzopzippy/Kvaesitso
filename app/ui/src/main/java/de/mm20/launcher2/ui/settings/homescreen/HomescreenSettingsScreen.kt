@@ -70,7 +70,6 @@ fun HomescreenSettingsScreen() {
     val dock by viewModel.dock.collectAsStateWithLifecycle(null)
     val dockRows by viewModel.dockRows.collectAsStateWithLifecycle(1)
     val dockAboveSearchBar by viewModel.dockAboveSearchBar.collectAsStateWithLifecycle(false)
-    val widgetPagesDock by viewModel.widgetPagesDock.collectAsStateWithLifecycle(false)
     val fixedRotation by viewModel.fixedRotation.collectAsStateWithLifecycle(null)
     val widgetsOnHomeScreen by viewModel.widgetsOnHomeScreen.collectAsStateWithLifecycle(null)
     val editButton by viewModel.widgetEditButton.collectAsStateWithLifecycle(null)
@@ -141,16 +140,6 @@ fun HomescreenSettingsScreen() {
                         value = dockAboveSearchBar,
                         onValueChanged = {
                             viewModel.setDockAboveSearchBar(it)
-                        }
-                    )
-                }
-                AnimatedVisibility(dock == true) {
-                    SwitchPreference(
-                        title = stringResource(R.string.preference_widget_pages_dock),
-                        summary = stringResource(R.string.preference_widget_pages_dock_summary),
-                        value = widgetPagesDock,
-                        onValueChanged = {
-                            viewModel.setWidgetPagesDock(it)
                         }
                     )
                 }
