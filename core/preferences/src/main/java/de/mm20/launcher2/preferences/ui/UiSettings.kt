@@ -369,17 +369,6 @@ class UiSettings internal constructor(
         }
     }
 
-    val widgetPagesDock
-        get() = launcherDataStore.data.map {
-            it.homeScreenDock && it.widgetPagesDock
-        }.distinctUntilChanged()
-
-    fun setWidgetPagesDock(show: Boolean) {
-        launcherDataStore.update {
-            it.copy(widgetPagesDock = show)
-        }
-    }
-
     val homeScreenWidgets
         get() = launcherDataStore.data.map {
             it.homeScreenWidgets
