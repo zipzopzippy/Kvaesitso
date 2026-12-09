@@ -6,7 +6,7 @@
     <string name="preference_discreet_profile_switcher" translatable="false">Discreet profile switcher</string>
     <string name="preference_discreet_profile_switcher_summary" translatable="false">Show the personal, work and private space switcher as small icons on the right, without labels</string>
     <string name="preference_clock_widget_fill_height_summary" translatable="false">Clock fills the first screen, widgets start below it</string>
-    <string name="preference_clock_widget_fill_height_summary_no_widgets" translatable="false">Always on without home screen widgets</string>
+    <string name="preference_clock_widget_fill_height_summary_no_widgets" translatable="false">Clock fills the screen; off keeps it at the top</string>
     <string name="preference_dock_position" translatable="false">Dock position</string>
     <string name="preference_dock_position_bottom" translatable="false">Bottom</string>
     <string name="preference_dock_position_center" translatable="false">Middle</string>
