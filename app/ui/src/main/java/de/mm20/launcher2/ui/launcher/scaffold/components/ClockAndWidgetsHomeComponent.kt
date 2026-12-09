@@ -85,7 +85,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
 
         // Personal build: dock pinned just above the search bar (see MODIFICATIONS.md)
         val dockAboveSearchBar by remember { clockWidgetSettings.dockAboveSearchBar }.collectAsState(false)
-        val pinDock = dockAboveSearchBar && fillHeight != true && !editClock
+        val pinDock = dockAboveSearchBar && !editClock
         SideEffect { pinnedDock = pinDock }
 
         val topPadding by animateDpAsState(if (editClock) 80.dp else 0.dp)
@@ -123,11 +123,14 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     then if (fillHeight == true) {
                         Modifier
                             .padding(bottom = bottomPadding)
-                            .height(state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding())
+                            .height(
+                                state.size.height.toDp() - insets.calculateTopPadding() - insets.calculateBottomPadding() -
+                                    (if (pinDock) state.pinnedDockHeight.toDp() else 0.dp)
+                            )
                 } else Modifier,
                 editMode = editClock,
                 fillScreenHeight = fillHeight == true,
-                showDock = !(dockAboveSearchBar && fillHeight != true),
+                showDock = !dockAboveSearchBar,
             )
             WidgetGrid(
                 modifier = Modifier

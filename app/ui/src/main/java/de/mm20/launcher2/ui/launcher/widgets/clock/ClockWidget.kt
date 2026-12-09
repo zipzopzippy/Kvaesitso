@@ -668,11 +668,10 @@ fun ConfigureClockWidgetSheet(
                             else R.string.preference_clock_widget_fill_height_summary
                         ),
                         icon = R.drawable.fit_page_height_24px,
-                        value = fillHeight == true || widgetsOnHome == false,
+                        value = fillHeight == true,
                         onValueChanged = {
                             viewModel.setFillHeight(it)
                         },
-                        enabled = widgetsOnHome == true,
                     )
                     var showDropdown by remember { mutableStateOf(false) }
                     Preference(
