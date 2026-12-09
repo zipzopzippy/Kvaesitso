@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -660,6 +661,8 @@ private fun ResizeFrame(
         modifier = Modifier
             .zIndex(3f)
             .offset { gridOffset(rect, cellPx) - IntOffset(handleOffset, handleOffset) }
+            // Wider than the grid for full-width widgets; unbounded so it isn't squeezed back into it.
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
             .size(cellSize * rect.width + HandleSize, cellSize * rect.height + HandleSize)
     ) {
         // Drawn around the cell, outside the widget, so even square widgets stay inside it.
