@@ -267,8 +267,9 @@ class WeatherUpdateWorker(
     private val settings: WeatherSettings by inject()
     private val locationProvider: DevicePoseProvider by inject()
 
-    private companion object {
-        val updateLock = Mutex()
+    companion object {
+        const val KeyForce = "force"
+        private val updateLock = Mutex()
     }
 
     // The periodic and the one-time update can start at the same time. Run them one after the other,
@@ -367,9 +368,5 @@ class WeatherUpdateWorker(
             locationProvider.getLocation(skipCache = true).firstOrNull()
         }.or { locationProvider.lastCachedLocation }
         return location?.let { LatLon(it.latitude, it.longitude) }
-    }
-
-    companion object {
-        const val KeyForce = "force"
     }
 }
