@@ -19,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.draggable2D
@@ -93,6 +95,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -507,6 +510,15 @@ internal class LauncherScaffoldState(
     var isDragged by mutableStateOf(false)
         private set
 
+    // The system takes over gestures starting in its gesture area (like switching apps) only after the launcher has seen them start.
+    var isTouchInSystemGestureArea = false
+        internal set
+
+    // A drag on a settled page that isn't along the page's own axis, resolved once it passes touch slop.
+    private var crossDragEnabled = false
+    private var crossDragOffset = Offset.Zero
+    private var crossGesture: Gesture? = null
+
     suspend fun onDragStarted() {
         if (isLocked || currentZOffset > 0f) return
         isDragged = true
@@ -515,9 +527,11 @@ internal class LauncherScaffoldState(
 
 
     fun onDrag(offset: Offset) {
-        if (isLocked || currentZOffset > 0f) return
+        if (isLocked) return
+        if (onCrossDrag(offset)) return
+        if (currentZOffset > 0f) return
         if (currentGesture == null || (!isSettledOnSecondaryPage && currentOffset.x.absoluteValue <= touchSlop && currentOffset.y.absoluteValue <= touchSlop)) {
-            currentGesture = getSwipeDirection(config, offset)
+            currentGesture = if (isTouchInSystemGestureArea) null else getSwipeDirection(config, offset)
         }
 
         val direction = currentGesture ?: return
@@ -573,6 +587,48 @@ internal class LauncherScaffoldState(
         }
     }
 
+    // Returns true while the drag belongs to another swipe gesture than the open page's.
+    private fun onCrossDrag(offset: Offset): Boolean {
+        if (crossDragOffset == Offset.Zero) {
+            crossDragEnabled = isSettledOnSecondaryPage &&
+                    currentProgress == 1f &&
+                    currentComponent?.allowsOtherSwipes == true
+        }
+        if (!crossDragEnabled) return false
+        val pageOrientation = currentGesture?.orientation
+
+        val wasResolved = crossDragOffset.isPastTouchSlop()
+        crossDragOffset += offset
+        if (!wasResolved && crossDragOffset.isPastTouchSlop()) {
+            // The open page's own axis enters and leaves it.
+            crossGesture = getSwipeDirection(config, crossDragOffset)
+                ?.takeIf { it.orientation != pageOrientation && !isTouchInSystemGestureArea }
+        }
+        return crossGesture != null
+    }
+
+    private fun Offset.isPastTouchSlop() = x.absoluteValue > touchSlop || y.absoluteValue > touchSlop
+
+    private fun isCrossDragCompleted(gesture: Gesture, offset: Offset, velocity: Velocity): Boolean {
+        val (distance, speed) = when (gesture) {
+            Gesture.SwipeUp -> -offset.y to -velocity.y
+            Gesture.SwipeDown -> offset.y to velocity.y
+            Gesture.SwipeLeft -> -offset.x to -velocity.x
+            Gesture.SwipeRight -> offset.x to velocity.x
+            else -> return false
+        }
+        return speed > velocityThreshold || distance > rubberbandThreshold && speed > -velocityThreshold
+    }
+
+    private suspend fun navigateFromPageTo(gesture: Gesture) {
+        val component = config[gesture]?.component ?: return
+        if (component.hapticFeedback) {
+            getAnimationController(gesture)?.let { onHapticFeedback(it.getHapticFeedbackType()) }
+        }
+        navigateBack(fast = true)
+        navigateToPage(gesture)
+    }
+
     private fun getSwipeDirection(config: ScaffoldConfiguration, offset: Offset): Gesture? {
         when {
             (offset.x >= 0 && offset.y >= 0) -> {
@@ -626,7 +682,17 @@ internal class LauncherScaffoldState(
      */
     suspend fun onDragStopped(velocity: Velocity, disallowPageChange: Boolean = false) {
         isDragged = false
-        if (isLocked || currentZOffset > 0f) return
+        val crossGesture = crossGesture
+        val crossDragOffset = crossDragOffset
+        this.crossGesture = null
+        this.crossDragOffset = Offset.Zero
+        if (isLocked) return
+        if (crossGesture != null && isCrossDragCompleted(crossGesture, crossDragOffset, velocity)) {
+            navigateFromPageTo(crossGesture)
+            return
+        }
+        if (currentZOffset > 0f) return
+        val disallowPageChange = disallowPageChange || crossGesture != null
         val velocity = when {
             !isAtTop && !isAtBottom -> velocity.copy(y = 0f)
             !isAtTop -> velocity.copy(y = velocity.y.coerceAtMost(0f))
@@ -1283,10 +1349,19 @@ internal fun LauncherScaffold(
         }
 
 
+        val systemGestureBottomInset =
+            WindowInsets.systemGestures.getBottom(LocalDensity.current)
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState)
+                .pointerInput(state, systemGestureBottomInset) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        state.isTouchInSystemGestureArea = down.position.y >= size.height - systemGestureBottomInset
+                    }
+                }
                 .nestedScroll(nestedScrollConnection)
                 .draggable2D(
                     state = rememberDraggable2DState {
@@ -1347,9 +1422,6 @@ internal fun LauncherScaffold(
             val filterBarInsets = WindowInsets(
                 bottom = filterBarHeight
             )
-
-            val systemGestureBottomInset =
-                WindowInsets.systemGestures.getBottom(LocalDensity.current)
 
             CompositionLocalProvider(
                 LocalScaffoldPage provides ScaffoldPage.Home,
