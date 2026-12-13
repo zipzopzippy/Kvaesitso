@@ -338,19 +338,17 @@ fun WidgetPickerSheet(
                     onExpandedChange = {},
                     inputField = {
                         SearchBarDefaults.InputField(
-                            leadingIcon = {
-                                Icon(
-                                    painterResource(R.drawable.search_24px),
-                                    contentDescription = null
-                                )
-                            },
                             trailingIcon = {
-                                if (query.isNotEmpty()) {
-                                    IconButton(
-                                        modifier = Modifier.offset(16.dp),
-                                        onClick = { viewModel.search("") }
-                                    ) {
-                                        Icon(painterResource(R.drawable.close_24px), null)
+                                Box(modifier = Modifier.offset(16.dp)) {
+                                    if (query.isNotEmpty()) {
+                                        IconButton(onClick = { viewModel.search("") }) {
+                                            Icon(painterResource(R.drawable.close_24px), null)
+                                        }
+                                    } else {
+                                        Icon(
+                                            painterResource(R.drawable.search_24px),
+                                            contentDescription = null
+                                        )
                                     }
                                 }
                             },

@@ -124,7 +124,8 @@ fun WidgetGrid(
     // A fixed page height: widgets have to fit inside it and the grid never grows past it.
     // Without one the grid grows downwards with a spare row for dropping and adding.
     height: Dp? = null,
-    menuItems: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit = {},
+    // Items for a menu on long press of empty space; without them that long press opens the widget picker.
+    menuItems: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -239,6 +240,17 @@ fun WidgetGrid(
                 it - with(density) { (if (addButton == true) addButtonHeight else 0).toDp() }
             }
             val rowLimit = pageHeight?.let { (it / cellSize).toInt().coerceAtLeast(1) }
+
+            fun openPickerAt(at: Offset) {
+                pickerTarget = GridRect(
+                    x = (at.x / cellPx).toInt().coerceIn(0, columnCount - 1),
+                    y = (at.y / cellPx).toInt(),
+                    width = 1,
+                    height = 1,
+                )
+                showPicker = true
+            }
+
             // Widgets placed before the page had a fixed size can reach past it; keep them reachable.
             val gridHeight = if (pageHeight != null) maxOf(pageHeight, cellSize * rows) else cellSize * (rows + 1)
 
@@ -271,7 +283,7 @@ fun WidgetGrid(
                     .fillMaxWidth()
                     .height(gridHeight)
                     .onGloballyPositioned { gridCoordinates = it }
-                    .pointerInput(Unit) {
+                    .pointerInput(cellPx, columnCount, menuItems) {
                         detectTapGestures(
                             onTap = { selectedId = null },
                             onLongPress = {
@@ -279,7 +291,7 @@ fun WidgetGrid(
                                     selectedId = null
                                 } else {
                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    addMenuAt = it
+                                    if (menuItems != null) addMenuAt = it else openPickerAt(it)
                                 }
                             },
                         )
@@ -392,17 +404,11 @@ fun WidgetGrid(
                                     Icon(painterResource(R.drawable.widgets_24px), null)
                                 },
                                 onClick = {
-                                    pickerTarget = GridRect(
-                                        x = (menuAt.x / cellPx).toInt().coerceIn(0, columnCount - 1),
-                                        y = (menuAt.y / cellPx).toInt(),
-                                        width = 1,
-                                        height = 1,
-                                    )
-                                    showPicker = true
+                                    openPickerAt(menuAt)
                                     addMenuAt = null
                                 },
                             )
-                            menuItems { addMenuAt = null }
+                            menuItems?.invoke(this) { addMenuAt = null }
                         }
                     }
                 }
