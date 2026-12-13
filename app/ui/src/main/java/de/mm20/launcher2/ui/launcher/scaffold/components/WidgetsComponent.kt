@@ -58,6 +58,8 @@ internal class WidgetsComponent(
 
     override fun showsPinnedDock(state: LauncherScaffoldState): Boolean = state.dockEnabled
 
+    override val allowsOtherSwipes: Boolean = true
+
     override val isAtTop: State<Boolean?> = derivedStateOf {
         !scrollState.canScrollBackward
     }
