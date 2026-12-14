@@ -37,7 +37,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
 
       - name: Restore signing key
         env:
@@ -104,7 +104,23 @@ jobs:
           cp app/app/build/outputs/apk/personal/release/app-personal-release.apk Kvaesitso-personal.apk
           sha256=$(sha256sum Kvaesitso-personal.apk | cut -d' ' -f1)
           previous=$(git tag --list 'personal-*' --sort=-creatordate | grep -v "^$TAG$" | head -1)
-          if [ -n "$previous" ]; then
+          # Only list personal commits that the previous release didn't have. After a rebase onto
+          # upstream the previous release is no longer an ancestor of HEAD, so "previous..HEAD"
+          # would list every upstream commit and every rebased personal commit again. Instead,
+          # compare the subjects of the personal commits (those not on upstream) of both.
+          parent=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.parent.full_name // empty' || true)
+          upstream=""
+          if [ -n "$parent" ]; then
+            up_branch=$(gh api "repos/$parent" --jq '.default_branch' || true)
+            if [ -n "$up_branch" ] && git fetch --no-tags --quiet "https://github.com/$parent.git" "$up_branch:refs/remotes/upstream/head"; then
+              upstream=refs/remotes/upstream/head
+            fi
+          fi
+          if [ -n "$previous" ] && [ -n "$upstream" ]; then
+            git log --no-merges --format='%s' "$upstream..$previous" > old-subjects.txt
+            changes=$(git log --no-merges --format='%s' "$upstream..HEAD" | grep -vxFf old-subjects.txt | sed 's/^/- /' || true)
+            [ -n "$changes" ] || changes="- No new changes; rebuilt on the latest Kvaesitso."
+          elif [ -n "$previous" ]; then
             changes=$(git log --no-merges --format='- %s' "$previous..HEAD")
           else
             changes=$(git log --no-merges --format='- %s' -5)
