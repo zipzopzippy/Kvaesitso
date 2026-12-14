@@ -118,6 +118,7 @@ internal class WidgetsComponent(
                         editing = it
                         scope.launch { if (it) state.lock() else state.unlock() }
                     },
+                    endEditingRequests = state.endEditingRequests,
                 )
             }
         }

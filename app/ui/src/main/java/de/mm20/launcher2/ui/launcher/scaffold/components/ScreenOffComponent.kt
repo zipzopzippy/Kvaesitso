@@ -101,10 +101,10 @@ internal object ScreenOffComponent : ScaffoldComponent(), KoinComponent {
         }
     }
 
+    // Without the permission, open the page instead, which asks for it.
     override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        if (permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) {
-            globalActionService.lockScreen()
-        }
+        if (!permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) return false
+        globalActionService.lockScreen()
         return true
     }
 

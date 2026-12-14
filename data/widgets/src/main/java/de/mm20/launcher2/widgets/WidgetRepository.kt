@@ -7,11 +7,14 @@ import de.mm20.launcher2.database.AppDatabase
 import de.mm20.launcher2.database.entities.WidgetEntity
 import de.mm20.launcher2.ktx.jsonObjectOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
@@ -32,6 +35,7 @@ internal class WidgetRepositoryImpl(
 ) : WidgetRepository {
 
     private val scope = CoroutineScope(Job() + Dispatchers.Default)
+    private val writeLock = Mutex()
 
     override fun get(parentId: UUID): Flow<List<Widget>> {
         return database.widgetDao().queryByParent(parentId).map {
@@ -41,10 +45,14 @@ internal class WidgetRepositoryImpl(
 
     override fun set(parentId: UUID, widgets: List<Widget>) {
         val dao = database.widgetDao()
-        scope.launch {
-            database.withWriteTransaction {
-                dao.deleteByParent(parentId)
-                dao.insert(widgets.map { it.toDatabaseEntity(parentId) })
+        // Started undispatched so writes queue on the (fair) lock in call order; two quick edits
+        // must not land in the database in the wrong order.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            writeLock.withLock {
+                database.withWriteTransaction {
+                    dao.deleteByParent(parentId)
+                    dao.insert(widgets.map { it.toDatabaseEntity(parentId) })
+                }
             }
         }
     }

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -338,18 +337,18 @@ fun WidgetPickerSheet(
                     onExpandedChange = {},
                     inputField = {
                         SearchBarDefaults.InputField(
+                            // Without it the field keeps M3's 360dp minimum width and the icon sits far from the edge.
+                            modifier = Modifier.fillMaxWidth(),
                             trailingIcon = {
-                                Box(modifier = Modifier.offset(16.dp)) {
-                                    if (query.isNotEmpty()) {
-                                        IconButton(onClick = { viewModel.search("") }) {
-                                            Icon(painterResource(R.drawable.close_24px), null)
-                                        }
-                                    } else {
-                                        Icon(
-                                            painterResource(R.drawable.search_24px),
-                                            contentDescription = null
-                                        )
+                                if (query.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.search("") }) {
+                                        Icon(painterResource(R.drawable.close_24px), null)
                                     }
+                                } else {
+                                    Icon(
+                                        painterResource(R.drawable.search_24px),
+                                        contentDescription = null
+                                    )
                                 }
                             },
                             onSearch = {},

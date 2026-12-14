@@ -139,7 +139,8 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 scrollState = scrollState,
                 onEditingChange = {
                     editingWidgets = it
-                    scope.launch { if (it) state.lock() else state.unlock() }
+                    // The clock editor keeps the scaffold locked until it closes itself.
+                    scope.launch { if (it) state.lock() else if (!editClock) state.unlock() }
                 },
                 menuItems = { dismiss ->
                     DropdownMenuItem(
@@ -152,6 +153,10 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                         },
                     )
                 },
+                onDoubleTap = {
+                    if (!state.isLocked) scope.launch { state.onDoubleTap() }
+                },
+                endEditingRequests = state.endEditingRequests,
             )
         }
         if (editClock) {

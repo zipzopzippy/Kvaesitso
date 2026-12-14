@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -104,6 +105,11 @@ private const val AutoScrollMaxSpeed = 24f
 
 private enum class ResizeEdge { Left, Top, Right, Bottom }
 
+private val GridRectSaver = Saver<GridRect?, IntArray>(
+    save = { it?.let { intArrayOf(it.x, it.y, it.width, it.height) } },
+    restore = { GridRect(it[0], it[1], it[2], it[3]) },
+)
+
 private class ResizeState(
     val widgetId: UUID,
     val start: GridRect,
@@ -126,6 +132,10 @@ fun WidgetGrid(
     height: Dp? = null,
     // Items for a menu on long press of empty space; without them that long press opens the widget picker.
     menuItems: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    // The grid takes the taps on its empty space, so it passes double taps on to the screen's own gesture.
+    onDoubleTap: (() -> Unit)? = null,
+    // Each change ends the editing (deselects the widget), e.g. when the search bar is tapped.
+    endEditingRequests: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -153,11 +163,14 @@ fun WidgetGrid(
     var resize by remember { mutableStateOf<ResizeState?>(null) }
     var addMenuAt by remember { mutableStateOf<Offset?>(null) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    var pickerTarget by remember { mutableStateOf<GridRect?>(null) }
+    // Saved like showPicker, so a widget configured across an activity recreation still lands on the long-pressed spot.
+    var pickerTarget by rememberSaveable(stateSaver = GridRectSaver) { mutableStateOf<GridRect?>(null) }
     var gridCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var addButtonHeight by remember { mutableIntStateOf(0) }
 
     val currentOnEditingChange by rememberUpdatedState(onEditingChange)
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    val hasDoubleTap = onDoubleTap != null
     LaunchedEffect(Unit) {
         snapshotFlow { selectedId != null || draggedId != null }
             .drop(1)
@@ -171,6 +184,11 @@ fun WidgetGrid(
 
     BackHandler(enabled = selectedId != null) {
         selectedId = null
+    }
+
+    val initialEndEditingRequests = remember { endEditingRequests }
+    LaunchedEffect(endEditingRequests) {
+        if (endEditingRequests != initialEndEditingRequests) selectedId = null
     }
 
     val widgetList = widgets ?: return
@@ -283,9 +301,15 @@ fun WidgetGrid(
                     .fillMaxWidth()
                     .height(gridHeight)
                     .onGloballyPositioned { gridCoordinates = it }
-                    .pointerInput(cellPx, columnCount, menuItems) {
+                    .pointerInput(cellPx, columnCount, menuItems, hasDoubleTap) {
                         detectTapGestures(
                             onTap = { selectedId = null },
+                            onDoubleTap = if (hasDoubleTap) {
+                                {
+                                    if (selectedId != null) selectedId = null
+                                    else currentOnDoubleTap?.invoke()
+                                }
+                            } else null,
                             onLongPress = {
                                 if (selectedId != null) {
                                     selectedId = null

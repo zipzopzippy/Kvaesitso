@@ -37,7 +37,7 @@ fun KeyboardFilterBar(
 ) {
     val context = LocalContext.current
     val available = availableSearchFilters()
-    val items = items.filter { available.isAvailable(it) }
+    val items = items.filter { available.isAvailable(it) || filters.isSelected(it) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
