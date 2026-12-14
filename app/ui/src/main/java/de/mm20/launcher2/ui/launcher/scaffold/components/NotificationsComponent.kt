@@ -38,11 +38,6 @@ internal object NotificationsComponent : ScaffoldComponent(), KoinComponent {
         )
     }
 
-    @Composable
-    override fun CrossDragIndicator(progress: Float) {
-        ShadeGestureIndicator(progress = progress, icon = R.drawable.notifications_24px)
-    }
-
     override fun onPreActivate(state: LauncherScaffoldState) {
         super.onPreActivate(state)
         globalActionService.openNotificationDrawer()
@@ -51,11 +46,6 @@ internal object NotificationsComponent : ScaffoldComponent(), KoinComponent {
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
         state.navigateBack()
-    }
-
-    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        globalActionService.openNotificationDrawer()
-        return true
     }
 
     @SuppressLint("ModifierFactoryExtensionFunction")

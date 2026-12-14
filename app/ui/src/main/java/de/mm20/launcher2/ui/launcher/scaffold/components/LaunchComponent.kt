@@ -39,11 +39,6 @@ internal class LaunchComponent(
         )
     }
 
-    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        launch()
-        return true
-    }
-
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
         launch()

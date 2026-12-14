@@ -34,7 +34,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
   - Upstream's built-in widgets and their styling options are gone. The clock's style editor is "Edit clock" in the home screen's long-press menu.
   - Existing widgets are cleared once by the migration (`Migration_34_35`); backups use `widgets3.*` files.
 - **Dock on widget pages**: the dock is drawn once by the scaffold and stays put between pages that show it (`PinnedDockLayer` in `LauncherScaffold.kt`, `ScaffoldComponent.showsPinnedDock()`).
-- **Gestures on widget pages**: swipes off the page's own axis run their gesture right on the widget page. Actions run on top of it, pages replace it (`allowsOtherSwipes`, `runInPlace`, `CrossDragIndicator` in `ScaffoldComponent`; `onCrossDrag`, `navigateFromPageTo` in `LauncherScaffold.kt`).
+- **Home screen gestures on widget pages**, with the widget page standing in for home (`baseGesture` in `LauncherScaffold.kt`).
 - Widget pages show the wallpaper, like the home screen.
 
 ### Clock
