@@ -1,5 +1,7 @@
 package de.mm20.launcher2.ui.launcher.scaffold
 
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.key
 import android.app.WallpaperManager
 import android.view.animation.PathInterpolator
 import androidx.activity.compose.LocalActivity
@@ -1773,53 +1775,35 @@ private fun SecondaryPage(
     }
 
     val component = state.currentComponent
-
     // A page standing in for the home page is drawn where home would be, animated like it.
     val base = state.baseComponent?.takeIf { it != component }
-    if (base != null) {
-        val backgroundColor = config.backgroundColor.copy(alpha = MaterialTheme.transparency.background)
-        CompositionLocalProvider(
-            LocalScaffoldPage provides ScaffoldPage.Secondary
-        ) {
-            composables[base]?.invoke(
-                modifier
-                    .fillMaxSize()
-                    .homePageAnimation(
-                        state,
-                        if (base.drawBackground) backgroundColor else Color.Transparent,
-                    ),
-                insets,
-                state,
-            )
-        }
-    }
+    val backgroundColor = config.backgroundColor.copy(alpha = MaterialTheme.transparency.background)
 
-    if (component != null) {
-
-        val mod = modifier
-            .fillMaxSize()
-            .secondaryPageAnimation(
-                state,
-                config.backgroundColor.copy(alpha = MaterialTheme.transparency.background),
-            )
-        val composable = composables[component]
-
-        CompositionLocalProvider(
-            LocalScaffoldPage provides ScaffoldPage.Secondary
-        ) {
-            composable?.invoke(mod, insets, state)
-        }
-    }
-
-    // Keep other components alive, but out of the viewport
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .offset { IntOffset(x = state.size.width.toInt(), y = 0) }
-    ) {
+    // Every page is drawn from the same place whatever its role (open, standing in for home, or kept alive out of
+    // the viewport): moving one would detach it and cancel a drag it is handling, like the swipe that hands a page
+    // over to stand in for home.
+    Box(modifier = Modifier.fillMaxSize()) {
         for ((k, v) in composables) {
-            if (k == component || k == base) continue
-            v.invoke(modifier, insets, state)
+            key(k) {
+                val mod = when (k) {
+                    component -> modifier
+                        .zIndex(2f)
+                        .fillMaxSize()
+                        .secondaryPageAnimation(state, backgroundColor)
+
+                    base -> modifier
+                        .zIndex(1f)
+                        .fillMaxSize()
+                        .homePageAnimation(state, if (k.drawBackground) backgroundColor else Color.Transparent)
+
+                    else -> modifier.offset { IntOffset(x = state.size.width.toInt(), y = 0) }
+                }
+                CompositionLocalProvider(
+                    LocalScaffoldPage provides if (k == component || k == base) ScaffoldPage.Secondary else null
+                ) {
+                    v.invoke(mod, insets, state)
+                }
+            }
         }
     }
 }
