@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
@@ -149,7 +148,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
@@ -328,6 +326,21 @@ internal class LauncherScaffoldState(
     var currentGesture by mutableStateOf<Gesture?>(initialGesture)
         private set
 
+    // While another swipe runs from an open page that allows it, that page stands in for the home page, so the swipe
+    // drags, animates and settles exactly as it does on the home screen. Settling back home returns to the page.
+    var baseGesture by mutableStateOf<Gesture?>(null)
+        private set
+    val baseComponent: ScaffoldComponent?
+        get() = baseGesture?.let { config[it]?.component }
+
+    // The page the scaffold treats as home: the real home page, or the page standing in for it.
+    val homeComponent: ScaffoldComponent
+        get() = baseComponent ?: config.homeComponent
+
+    // The page standing in for home keeps the blur it had while open.
+    val wallpaperBlurProgress: Float
+        get() = if (baseGesture != null) 1f else currentProgress
+
     /**
      * True if the search is animating to open after tapping the search bar or performing a tap gesture.
      */
@@ -363,7 +376,7 @@ internal class LauncherScaffoldState(
         val isLightBackground = config.backgroundColor.luminance() > 0.5f
         when {
             statusBarScrim -> isLightBackground
-            currentProgress < 0.5f && !config.homeComponent.drawBackground -> {
+            currentProgress < 0.5f && !homeComponent.drawBackground -> {
                 config.darkStatusBarIcons
             }
 
@@ -380,7 +393,7 @@ internal class LauncherScaffoldState(
         val isLightBackground = config.backgroundColor.luminance() > 0.5f
         when {
             navBarScrim -> isLightBackground
-            currentProgress < 0.5f && !config.homeComponent.drawBackground -> {
+            currentProgress < 0.5f && !homeComponent.drawBackground -> {
                 config.darkNavBarIcons
             }
 
@@ -396,27 +409,28 @@ internal class LauncherScaffoldState(
 
     val isAtTop by derivedStateOf {
         val component = if (!isSettledOnSecondaryPage) null else currentComponent
-        (component?.isAtTop?.value ?: config.homeComponent.isAtTop.value) != false
+        (component?.isAtTop?.value ?: homeComponent.isAtTop.value) != false
     }
 
     val isAtBottom by derivedStateOf {
         val component = if (!isSettledOnSecondaryPage) null else currentComponent
-        (component?.isAtBottom?.value ?: config.homeComponent.isAtBottom.value) != false
+        (component?.isAtBottom?.value ?: homeComponent.isAtBottom.value) != false
     }
 
     val searchBarLevel by derivedStateOf {
         val component = currentComponent
 
+        val home = homeComponent
         val homeLevel = if (config.searchBarPosition == SearchBarPosition.Top) {
-            when (config.homeComponent.isAtTop.value) {
-                true if config.homeComponent.drawBackground -> SearchBarLevel.Active
+            when (home.isAtTop.value) {
+                true if home.drawBackground -> SearchBarLevel.Active
                 true -> SearchBarLevel.Resting
                 false -> SearchBarLevel.Raised
                 null -> null
             }
         } else {
-            when (config.homeComponent.isAtBottom.value) {
-                true if config.homeComponent.drawBackground -> SearchBarLevel.Active
+            when (home.isAtBottom.value) {
+                true if home.drawBackground -> SearchBarLevel.Active
                 true -> SearchBarLevel.Resting
                 false -> SearchBarLevel.Raised
                 null -> null
@@ -516,20 +530,10 @@ internal class LauncherScaffoldState(
     var isTouchInSystemGestureArea = false
         internal set
 
-    // A drag on a settled page that isn't along the page's own axis, resolved once it passes touch slop.
+    // A drag on a settled page that allows other swipes, held until it passes touch slop to see whether it runs
+    // another swipe gesture (off the page's own axis).
     private var crossDragEnabled = false
     private var crossDragOffset = Offset.Zero
-    private var crossGesture: Gesture? = null
-    // Whether the cross drag is past the point where releasing runs it (and the haptic has said so).
-    private var crossDragArmed = false
-    private var crossDragReleaseJob: Job? = null
-
-    // The component of the swipe being dragged on an open page, drawn by its CrossDragIndicator, and the drag's progress
-    // on the home screen's scale: from 0.5 on, releasing runs the gesture.
-    var crossDragComponent by mutableStateOf<ScaffoldComponent?>(null)
-        private set
-    var crossDragProgress by mutableFloatStateOf(0f)
-        private set
 
     // The page the drag haptic last announced, so releasing onto that page doesn't buzz a second time.
     private var signalledTargetPage: ScaffoldPage? = null
@@ -543,10 +547,12 @@ internal class LauncherScaffoldState(
 
     fun onDrag(offset: Offset) {
         if (isLocked) return
-        if (onCrossDrag(offset)) return
+        val offset = onCrossDrag(offset)
         if (currentZOffset > 0f) return
         if (currentGesture == null || (!isSettledOnSecondaryPage && currentOffset.x.absoluteValue <= touchSlop && currentOffset.y.absoluteValue <= touchSlop)) {
+            // The axis of a page standing in for home closes it, so it can't start another swipe.
             currentGesture = if (isTouchInSystemGestureArea) null else getSwipeDirection(config, offset)
+                ?.takeIf { it.orientation != baseGesture?.orientation }
         }
 
         val direction = currentGesture ?: return
@@ -603,91 +609,46 @@ internal class LauncherScaffoldState(
         }
     }
 
-    // Returns true while the drag belongs to another swipe gesture than the open page's.
-    private fun onCrossDrag(offset: Offset): Boolean {
+    // Once a drag on a settled page that allows other swipes passes touch slop off the page's own axis, the page stands
+    // in for the home page and the drag carries on as that swipe from home. Returns the offset to drag by: the whole
+    // drag so far when it switches over, so the swipe starts where the finger is.
+    private fun onCrossDrag(offset: Offset): Offset {
         if (crossDragOffset == Offset.Zero) {
             crossDragEnabled = isSettledOnSecondaryPage &&
                     currentProgress == 1f &&
-                    currentComponent?.allowsOtherSwipes == true
+                    currentComponent?.allowsOtherSwipes == true &&
+                    !isTouchInSystemGestureArea
         }
-        if (!crossDragEnabled) return false
-        val pageOrientation = currentGesture?.orientation
-
-        val wasResolved = crossDragOffset.isPastTouchSlop()
+        if (!crossDragEnabled) return offset
         crossDragOffset += offset
-        if (!wasResolved && crossDragOffset.isPastTouchSlop()) {
-            // The open page's own axis enters and leaves it.
-            crossGesture = getSwipeDirection(config, crossDragOffset)
-                ?.takeIf { it.orientation != pageOrientation && !isTouchInSystemGestureArea }
-            if (crossGesture != null) {
-                crossDragReleaseJob?.cancel()
-                crossDragComponent = config[crossGesture!!]?.component
-            }
-        }
-        val gesture = crossGesture ?: return false
-        val distance = gesture.along(crossDragOffset)
-        crossDragProgress = (distance / (rubberbandThreshold * 2f)).coerceIn(0f, 1f)
-        val armed = distance > rubberbandThreshold
-        if (armed != crossDragArmed) {
-            crossDragArmed = armed
-            val component = config[gesture]?.component
-            val controller = getAnimationController(gesture)
-            if (component?.hapticFeedback == true && controller != null) {
-                onHapticFeedback(controller.getHapticFeedbackType())
-            }
-        }
-        return true
-    }
+        if (!crossDragOffset.isPastTouchSlop()) return offset
+        crossDragEnabled = false
+        val pageGesture = currentGesture ?: return offset
+        getSwipeDirection(config, crossDragOffset)
+            ?.takeIf { it.orientation != pageGesture.orientation }
+            ?: return offset
 
-    // Slides the cross drag's indicator back out once the drag ends.
-    private fun releaseCrossDragIndicator() {
-        if (crossDragComponent == null) return
-        crossDragReleaseJob?.cancel()
-        crossDragReleaseJob = coroutineScope.launch {
-            animate(crossDragProgress, 0f) { value, _ -> crossDragProgress = value }
-            crossDragComponent = null
-        }
-    }
-
-    // Distance (or speed) along the gesture's direction.
-    private fun Gesture.along(offset: Offset): Float = when (this) {
-        Gesture.SwipeUp -> -offset.y
-        Gesture.SwipeDown -> offset.y
-        Gesture.SwipeLeft -> -offset.x
-        Gesture.SwipeRight -> offset.x
-        else -> 0f
+        baseGesture = pageGesture
+        currentGesture = null
+        isSettledOnSecondaryPage = false
+        currentOffset3D = Offset3D.Zero
+        homePageSearchBarOffset = secondaryPageSearchBarOffset
+        secondaryPageSearchBarOffset = 0f
+        return crossDragOffset
     }
 
     private fun Offset.isPastTouchSlop() = x.absoluteValue > touchSlop || y.absoluteValue > touchSlop
 
-    private fun isCrossDragCompleted(gesture: Gesture, offset: Offset, velocity: Velocity): Boolean {
-        if (gesture.orientation == null) return false
-        val distance = gesture.along(offset)
-        val speed = gesture.along(Offset(velocity.x, velocity.y))
-        return speed > velocityThreshold || distance > rubberbandThreshold && speed > -velocityThreshold
-    }
-
-    // Runs a gesture from an open page without going through the home screen: actions run on top of the page,
-    // pages replace it straight away.
-    private suspend fun navigateFromPageTo(gesture: Gesture, hapticSignalled: Boolean) {
-        val component = config[gesture]?.component ?: return
+    // Puts the page that stood in for the home page back as the open page, once its swipe has settled back home.
+    private fun returnToBasePage() {
+        val gesture = baseGesture ?: return
+        baseGesture = null
         val controller = getAnimationController(gesture) ?: return
-        val outgoing = currentComponent ?: return
-        if (component.hapticFeedback && !hapticSignalled) onHapticFeedback(controller.getHapticFeedbackType())
-        if (component.runInPlace(this)) return
-
-        offsetAnimatable.stop()
-        withContext(NonCancellable) {
-            outgoing.onPreDismiss(this@LauncherScaffoldState)
-            component.onPreActivate(this@LauncherScaffoldState)
-            // Settled on the new page in a single frame, so the home screen never shows in between.
-            isSettledOnSecondaryPage = true
-            currentOffset3D = controller.calculateTargetOffset(gesture, ScaffoldPage.Secondary, size)
-            currentGesture = gesture
-            secondaryPageSearchBarOffset = 0f
-            outgoing.onDismiss(this@LauncherScaffoldState)
-            component.onActivate(this@LauncherScaffoldState)
-        }
+        currentGesture = gesture
+        currentOffset3D = controller.calculateTargetOffset(gesture, ScaffoldPage.Secondary, size)
+        isSettledOnSecondaryPage = true
+        secondaryPageSearchBarOffset = homePageSearchBarOffset
+        homePageSearchBarOffset = 0f
     }
 
     private fun getSwipeDirection(config: ScaffoldConfiguration, offset: Offset): Gesture? {
@@ -743,22 +704,11 @@ internal class LauncherScaffoldState(
      */
     suspend fun onDragStopped(velocity: Velocity, disallowPageChange: Boolean = false) {
         isDragged = false
-        val crossGesture = crossGesture
-        val crossDragOffset = crossDragOffset
-        val crossDragArmed = crossDragArmed
+        crossDragOffset = Offset.Zero
         val signalledTargetPage = signalledTargetPage
-        this.crossGesture = null
-        this.crossDragOffset = Offset.Zero
-        this.crossDragArmed = false
         this.signalledTargetPage = null
-        releaseCrossDragIndicator()
         if (isLocked) return
-        if (crossGesture != null && isCrossDragCompleted(crossGesture, crossDragOffset, velocity)) {
-            navigateFromPageTo(crossGesture, hapticSignalled = crossDragArmed)
-            return
-        }
         if (currentZOffset > 0f) return
-        val disallowPageChange = disallowPageChange || crossGesture != null
         val velocity = when {
             !isAtTop && !isAtBottom -> velocity.copy(y = 0f)
             !isAtTop -> velocity.copy(y = velocity.y.coerceAtMost(0f))
@@ -767,6 +717,7 @@ internal class LauncherScaffoldState(
         }
         if (currentGesture == null) {
             currentOffset3D = Offset3D.Zero
+            returnToBasePage()
         }
         val direction = currentGesture ?: return
         val wasPageOpen = isSettledOnSecondaryPage
@@ -838,7 +789,10 @@ internal class LauncherScaffoldState(
             )
         }
 
-        if (!isSettledOnSecondaryPage) currentGesture = null
+        if (!isSettledOnSecondaryPage) {
+            currentGesture = null
+            returnToBasePage()
+        }
     }
 
     suspend fun onDoubleTap() {
@@ -966,6 +920,19 @@ internal class LauncherScaffoldState(
         navigateBack()
     }
 
+    // Goes back to the home screen, past a page a swipe was started from.
+    suspend fun navigateHome(fast: Boolean = false) {
+        val base = baseComponent
+        if (base != null && isSettledOnSecondaryPage) {
+            // Hidden under the open page, so it can be swapped for the real home page unseen.
+            baseGesture = null
+            homePageSearchBarOffset = 0f
+            base.onPreDismiss(this)
+            base.onDismiss(this)
+        }
+        navigateBack(fast)
+    }
+
     suspend fun navigateBack(fast: Boolean = false) {
         val gesture = currentGesture ?: return
         val component = currentComponent ?: return
@@ -1014,15 +981,18 @@ internal class LauncherScaffoldState(
         component: ScaffoldComponent,
         animate: suspend () -> Unit,
     ) = withContext(NonCancellable) {
+        // A page standing in for home stays active (and keeps its scroll) under what its swipe opens.
+        // navigateHome and reset dismiss it when leaving it for the real home page.
+        val home = config.homeComponent.takeIf { baseGesture == null }
         when (targetPage) {
             ScaffoldPage.Secondary -> {
-                config.homeComponent.onPreDismiss(this@LauncherScaffoldState)
+                home?.onPreDismiss(this@LauncherScaffoldState)
                 component.onPreActivate(this@LauncherScaffoldState)
             }
 
             ScaffoldPage.Home -> {
                 component.onPreDismiss(this@LauncherScaffoldState)
-                config.homeComponent.onPreActivate(this@LauncherScaffoldState)
+                home?.onPreActivate(this@LauncherScaffoldState)
             }
         }
 
@@ -1031,22 +1001,25 @@ internal class LauncherScaffoldState(
         when (targetPage) {
             ScaffoldPage.Secondary -> {
                 component.onActivate(this@LauncherScaffoldState)
-                config.homeComponent.onDismiss(this@LauncherScaffoldState)
-                homePageSearchBarOffset = 0f
+                if (home != null) {
+                    home.onDismiss(this@LauncherScaffoldState)
+                    homePageSearchBarOffset = 0f
+                }
             }
 
             ScaffoldPage.Home -> {
-                config.homeComponent.onActivate(this@LauncherScaffoldState)
+                home?.onActivate(this@LauncherScaffoldState)
                 component.onDismiss(this@LauncherScaffoldState)
                 currentGesture = null
                 secondaryPageSearchBarOffset = 0f
+                returnToBasePage()
             }
         }
     }
 
     private suspend fun openSearch() {
         if (currentComponent != null && currentComponent !is SearchComponent) {
-            navigateBack(fast = true)
+            navigateHome(fast = true)
         }
 
         if (config.homeComponent is SearchComponent) {
@@ -1106,9 +1079,21 @@ internal class LauncherScaffoldState(
         unlock()
         isSettledOnSecondaryPage = false
 
-        currentComponent?.let {
+        // Straight to the real home page, past a page that stood in for it.
+        val base = baseComponent
+        baseGesture = null
+        val page = currentComponent
+        page?.let {
             transitionToPage(ScaffoldPage.Home, it) {
                 // No extra animation required on reset.
+            }
+        }
+        if (base != null) {
+            if (page == null) {
+                transitionToPage(ScaffoldPage.Home, base) {}
+            } else {
+                base.onPreDismiss(this)
+                base.onDismiss(this)
             }
         }
     }
@@ -1305,7 +1290,7 @@ internal fun LauncherScaffold(
                     if (activity.pauseTime > 0L && System.currentTimeMillis() - activity.pauseTime < 50L && activity.isNewIntent) {
                         if (!state.isLocked) {
                             if (state.currentProgress > 0f) {
-                                state.onPredictiveBackEnd()
+                                state.navigateHome()
                             } else {
                                 state.onHomeButtonPress()
                             }
@@ -1353,7 +1338,7 @@ internal fun LauncherScaffold(
 
         if (config.wallpaperBlurRadius > 0.dp) {
             val maxRadius = config.wallpaperBlurRadius.toPixels()
-            WallpaperBlur { (maxRadius * state.currentProgress).toInt() }
+            WallpaperBlur { (maxRadius * state.wallpaperBlurProgress).toInt() }
         }
 
         if (!config.finishOnBack || state.currentProgress > 0) {
@@ -1542,12 +1527,19 @@ internal fun LauncherScaffold(
                                 }
                             )
                         }
-                        .homePageAnimation(
-                            state,
-                            if (config.homeComponent.drawBackground) {
-                                config.backgroundColor.copy(alpha = MaterialTheme.transparency.background)
+                        .then(
+                            // Moved out of the way while a page stands in for it.
+                            if (state.baseGesture != null) {
+                                Modifier.offset { IntOffset(state.size.width.toInt(), 0) }
                             } else {
-                                Color.Transparent
+                                Modifier.homePageAnimation(
+                                    state,
+                                    if (config.homeComponent.drawBackground) {
+                                        config.backgroundColor.copy(alpha = MaterialTheme.transparency.background)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
                             }
                         ),
                     insets = systemBarInsets
@@ -1581,7 +1573,6 @@ internal fun LauncherScaffold(
                     .asPaddingValues(),
             )
 
-            state.crossDragComponent?.CrossDragIndicator(state.crossDragProgress)
 
             Box(
                 modifier = Modifier
@@ -1783,6 +1774,26 @@ private fun SecondaryPage(
 
     val component = state.currentComponent
 
+    // A page standing in for the home page is drawn where home would be, animated like it.
+    val base = state.baseComponent?.takeIf { it != component }
+    if (base != null) {
+        val backgroundColor = config.backgroundColor.copy(alpha = MaterialTheme.transparency.background)
+        CompositionLocalProvider(
+            LocalScaffoldPage provides ScaffoldPage.Secondary
+        ) {
+            composables[base]?.invoke(
+                modifier
+                    .fillMaxSize()
+                    .homePageAnimation(
+                        state,
+                        if (base.drawBackground) backgroundColor else Color.Transparent,
+                    ),
+                insets,
+                state,
+            )
+        }
+    }
+
     if (component != null) {
 
         val mod = modifier
@@ -1807,7 +1818,7 @@ private fun SecondaryPage(
             .offset { IntOffset(x = state.size.width.toInt(), y = 0) }
     ) {
         for ((k, v) in composables) {
-            if (k == component) continue
+            if (k == component || k == base) continue
             v.invoke(modifier, insets, state)
         }
     }
@@ -1825,7 +1836,7 @@ private fun PinnedDockLayer(
         uiSettings.dock.collect { state.dockEnabled = it }
     }
 
-    val onHome = config.homeComponent.showsPinnedDock(state)
+    val onHome = state.homeComponent.showsPinnedDock(state)
     val component = state.currentComponent
     val onPage = component?.showsPinnedDock(state) == true
     if (!onHome && !onPage && !state.dockEnabled) return
@@ -2013,14 +2024,20 @@ private fun Modifier.searchBarAnimation(
     val systemBarInset =
         if (config.searchBarPosition == SearchBarPosition.Top) insets.calculateTopPadding() else insets.calculateBottomPadding()
 
+    // How far the hidden search bar is shown: from the page the swipe started on (home hides it, a page standing in
+    // for home may show it) to the page it leads to.
+    val baseVisibility = if (state.baseComponent?.showSearchBar == true) 1f else 0f
+    val targetVisibility = if (component?.showSearchBar == false) 0f else 1f
+    val visibility = baseVisibility + (targetVisibility - baseVisibility) * progress
+
     val offset = if (config.searchBarStyle == SearchBarStyle.Hidden) {
-        offsetFactor * (1 - progress).pow(2) * (128.dp + systemBarInset)
+        offsetFactor * (1 - visibility).pow(2) * (128.dp + systemBarInset)
     } else {
         0.dp
     }
 
     val modifier =
-        if (component?.showSearchBar == false && config.searchBarStyle == SearchBarStyle.Hidden) {
+        if (component?.showSearchBar == false && config.searchBarStyle == SearchBarStyle.Hidden && baseVisibility == 0f) {
             Modifier.alpha(0f)
         } else {
             Modifier.offset(y = offset)

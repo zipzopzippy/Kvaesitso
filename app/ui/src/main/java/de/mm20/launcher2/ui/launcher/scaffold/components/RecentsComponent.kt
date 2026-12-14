@@ -78,13 +78,6 @@ internal object RecentsComponent : ScaffoldComponent(), KoinComponent {
         state.navigateBack()
     }
 
-    // Without the permission, open the page instead, which asks for it.
-    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        if (!permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) return false
-        globalActionService.openRecents()
-        return true
-    }
-
     @SuppressLint("ModifierFactoryExtensionFunction")
     override fun homePageModifier(
         state: LauncherScaffoldState,

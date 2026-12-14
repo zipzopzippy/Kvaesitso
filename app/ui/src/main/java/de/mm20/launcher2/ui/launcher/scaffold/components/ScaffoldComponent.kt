@@ -56,12 +56,8 @@ internal abstract class ScaffoldComponent {
 
     open val reverseScrolling: Boolean = false
 
-    // Whether swipes off this page's own axis still run their gestures while it is open.
+    // Whether swipes off this page's own axis run their gestures while it is open, with the page standing in for home.
     open val allowsOtherSwipes: Boolean = false
-
-    // Runs this gesture's action while another page stays open, for components that don't show a page of their own.
-    // Returns false for components that do, which replace the open page instead.
-    open suspend fun runInPlace(state: LauncherScaffoldState): Boolean = false
 
     // Whether this page shows the dock pinned above the search bar.
     open fun showsPinnedDock(state: LauncherScaffoldState): Boolean = false
@@ -72,15 +68,6 @@ internal abstract class ScaffoldComponent {
         insets: PaddingValues,
         state: LauncherScaffoldState,
     )
-
-    /**
-     * Drawn above an open page while this component's swipe is dragged on it (a swipe off the page's own axis),
-     * like the component's page is on the home screen. [progress] is on the home screen's scale: from 0.5 on,
-     * releasing runs the gesture.
-     */
-    @Composable
-    open fun CrossDragIndicator(progress: Float) {
-    }
 
     @SuppressLint("ModifierFactoryExtensionFunction")
     open fun homePageModifier(state: LauncherScaffoldState, defaultModifier: Modifier): Modifier =
