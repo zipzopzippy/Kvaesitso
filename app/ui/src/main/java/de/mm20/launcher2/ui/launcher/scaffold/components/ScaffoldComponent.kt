@@ -73,6 +73,15 @@ internal abstract class ScaffoldComponent {
         state: LauncherScaffoldState,
     )
 
+    /**
+     * Drawn above an open page while this component's swipe is dragged on it (a swipe off the page's own axis),
+     * like the component's page is on the home screen. [progress] is on the home screen's scale: from 0.5 on,
+     * releasing runs the gesture.
+     */
+    @Composable
+    open fun CrossDragIndicator(progress: Float) {
+    }
+
     @SuppressLint("ModifierFactoryExtensionFunction")
     open fun homePageModifier(state: LauncherScaffoldState, defaultModifier: Modifier): Modifier =
         defaultModifier
