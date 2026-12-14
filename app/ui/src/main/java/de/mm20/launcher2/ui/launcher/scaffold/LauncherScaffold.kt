@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
@@ -148,6 +149,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
@@ -518,6 +520,19 @@ internal class LauncherScaffoldState(
     private var crossDragEnabled = false
     private var crossDragOffset = Offset.Zero
     private var crossGesture: Gesture? = null
+    // Whether the cross drag is past the point where releasing runs it (and the haptic has said so).
+    private var crossDragArmed = false
+    private var crossDragReleaseJob: Job? = null
+
+    // The component of the swipe being dragged on an open page, drawn by its CrossDragIndicator, and the drag's progress
+    // on the home screen's scale: from 0.5 on, releasing runs the gesture.
+    var crossDragComponent by mutableStateOf<ScaffoldComponent?>(null)
+        private set
+    var crossDragProgress by mutableFloatStateOf(0f)
+        private set
+
+    // The page the drag haptic last announced, so releasing onto that page doesn't buzz a second time.
+    private var signalledTargetPage: ScaffoldPage? = null
 
     suspend fun onDragStarted() {
         if (isLocked || currentZOffset > 0f) return
@@ -568,6 +583,7 @@ internal class LauncherScaffoldState(
 
         if (targetPage != previousTargetPage) {
             if (gesture.component.hapticFeedback) onHapticFeedback(controller.getHapticFeedbackType())
+            signalledTargetPage = targetPage
 
             if (currentComponent?.isSticky == true && currentAnimation == ScaffoldAnimation.Rubberband) {
                 if (targetPage != currentPage) {
@@ -603,30 +619,61 @@ internal class LauncherScaffoldState(
             // The open page's own axis enters and leaves it.
             crossGesture = getSwipeDirection(config, crossDragOffset)
                 ?.takeIf { it.orientation != pageOrientation && !isTouchInSystemGestureArea }
+            if (crossGesture != null) {
+                crossDragReleaseJob?.cancel()
+                crossDragComponent = config[crossGesture!!]?.component
+            }
         }
-        return crossGesture != null
+        val gesture = crossGesture ?: return false
+        val distance = gesture.along(crossDragOffset)
+        crossDragProgress = (distance / (rubberbandThreshold * 2f)).coerceIn(0f, 1f)
+        val armed = distance > rubberbandThreshold
+        if (armed != crossDragArmed) {
+            crossDragArmed = armed
+            val component = config[gesture]?.component
+            val controller = getAnimationController(gesture)
+            if (component?.hapticFeedback == true && controller != null) {
+                onHapticFeedback(controller.getHapticFeedbackType())
+            }
+        }
+        return true
+    }
+
+    // Slides the cross drag's indicator back out once the drag ends.
+    private fun releaseCrossDragIndicator() {
+        if (crossDragComponent == null) return
+        crossDragReleaseJob?.cancel()
+        crossDragReleaseJob = coroutineScope.launch {
+            animate(crossDragProgress, 0f) { value, _ -> crossDragProgress = value }
+            crossDragComponent = null
+        }
+    }
+
+    // Distance (or speed) along the gesture's direction.
+    private fun Gesture.along(offset: Offset): Float = when (this) {
+        Gesture.SwipeUp -> -offset.y
+        Gesture.SwipeDown -> offset.y
+        Gesture.SwipeLeft -> -offset.x
+        Gesture.SwipeRight -> offset.x
+        else -> 0f
     }
 
     private fun Offset.isPastTouchSlop() = x.absoluteValue > touchSlop || y.absoluteValue > touchSlop
 
     private fun isCrossDragCompleted(gesture: Gesture, offset: Offset, velocity: Velocity): Boolean {
-        val (distance, speed) = when (gesture) {
-            Gesture.SwipeUp -> -offset.y to -velocity.y
-            Gesture.SwipeDown -> offset.y to velocity.y
-            Gesture.SwipeLeft -> -offset.x to -velocity.x
-            Gesture.SwipeRight -> offset.x to velocity.x
-            else -> return false
-        }
+        if (gesture.orientation == null) return false
+        val distance = gesture.along(offset)
+        val speed = gesture.along(Offset(velocity.x, velocity.y))
         return speed > velocityThreshold || distance > rubberbandThreshold && speed > -velocityThreshold
     }
 
     // Runs a gesture from an open page without going through the home screen: actions run on top of the page,
     // pages replace it straight away.
-    private suspend fun navigateFromPageTo(gesture: Gesture) {
+    private suspend fun navigateFromPageTo(gesture: Gesture, hapticSignalled: Boolean) {
         val component = config[gesture]?.component ?: return
         val controller = getAnimationController(gesture) ?: return
         val outgoing = currentComponent ?: return
-        if (component.hapticFeedback) onHapticFeedback(controller.getHapticFeedbackType())
+        if (component.hapticFeedback && !hapticSignalled) onHapticFeedback(controller.getHapticFeedbackType())
         if (component.runInPlace(this)) return
 
         offsetAnimatable.stop()
@@ -698,11 +745,16 @@ internal class LauncherScaffoldState(
         isDragged = false
         val crossGesture = crossGesture
         val crossDragOffset = crossDragOffset
+        val crossDragArmed = crossDragArmed
+        val signalledTargetPage = signalledTargetPage
         this.crossGesture = null
         this.crossDragOffset = Offset.Zero
+        this.crossDragArmed = false
+        this.signalledTargetPage = null
+        releaseCrossDragIndicator()
         if (isLocked) return
         if (crossGesture != null && isCrossDragCompleted(crossGesture, crossDragOffset, velocity)) {
-            navigateFromPageTo(crossGesture)
+            navigateFromPageTo(crossGesture, hapticSignalled = crossDragArmed)
             return
         }
         if (currentZOffset > 0f) return
@@ -751,12 +803,24 @@ internal class LauncherScaffoldState(
         )
 
         val didPageChange = isSettledOnSecondaryPage != wasPageOpen
-        if (didPageChange && gesture.component.hapticFeedback) {
+        // The drag already buzzed when it crossed onto this page; only a fling that never got there buzzes here.
+        if (didPageChange && gesture.component.hapticFeedback && signalledTargetPage != targetPage) {
             onHapticFeedback(controller.getHapticFeedbackType())
         }
 
 
         val settleTarget = currentOffset3D.copy(x = targetOffset.x, y = targetOffset.y)
+        // A pushed page can't move past its edge: a fling away from the target (like swiping a page opened with a right
+        // swipe further right) would make the spring overshoot and bounce the page sideways.
+        val settleVelocity = if (gesture.animation == ScaffoldAnimation.Push) {
+            Offset3D(
+                x = velocity.x.takeIf { (settleTarget.x - currentOffset3D.x) * it > 0f } ?: 0f,
+                y = velocity.y.takeIf { (settleTarget.y - currentOffset3D.y) * it > 0f } ?: 0f,
+                z = 0f,
+            )
+        } else {
+            Offset3D(velocity.x, velocity.y, 0f)
+        }
         if (didPageChange) {
             transitionToPage(
                 targetPage = if (isSettledOnSecondaryPage) ScaffoldPage.Secondary else ScaffoldPage.Home,
@@ -764,13 +828,13 @@ internal class LauncherScaffoldState(
             ) {
                 animateOffset3DTo(
                     target = settleTarget,
-                    initialVelocity = Offset3D(velocity.x, velocity.y, 0f),
+                    initialVelocity = settleVelocity,
                 )
             }
         } else {
             animateOffset3DTo(
                 target = settleTarget,
-                initialVelocity = Offset3D(velocity.x, velocity.y, 0f),
+                initialVelocity = settleVelocity,
             )
         }
 
@@ -1510,6 +1574,8 @@ internal fun LauncherScaffold(
                     .let { if (config.searchBarStyle == SearchBarStyle.Hidden) it else it.add(searchBarInsets) }
                     .asPaddingValues(),
             )
+
+            state.crossDragComponent?.CrossDragIndicator(state.crossDragProgress)
 
             Box(
                 modifier = Modifier

@@ -4,60 +4,68 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 
 ## Changes from Kvaesitso
 
-- **Keyboard filter bar moves with the keyboard.** Upstream only enables it once the drawer has fully settled and animates its space on a separate spring, so the search UI jumps when the keyboard opens or closes. Here it follows the keyboard's position every frame (`LauncherScaffold.kt`).
-- **Search bar menu keeps the keyboard open.** Upstream's menu popup takes input focus, so Android drops the keyboard without animating and the search UI jumps. Here the popup isn't focusable (`SearchBarMenu.kt`).
+### Search
+- **Keyboard filter bar moves with the keyboard**, frame by frame, so the search UI doesn't jump (`LauncherScaffold.kt`).
+- **Search bar menu keeps the keyboard open** (`SearchBarMenu.kt`).
 - **No help item in the search bar menu** (`SearchBarMenu.kt`).
-- **Plain edit button on the search actions row**, without upstream's floating action button background (`SearchBarActions.kt`).
-- **Filters for disabled search types are hidden** in the filter panel, the keyboard filter bar and the default filter settings (`AvailableSearchFilters.kt`).
-- **Dock position** setting (Settings > Home screen, below "Dock rows"):
-  - *Middle* (default): the dock sits below the clock. In clock fill-height mode it is centered vertically.
-  - *Bottom*: the dock is pinned to the bottom of the home screen, above the search bar if that's at the bottom too, and home screen widgets scroll above it (`ClockAndWidgetsHomeComponent.kt`, `ClockHomeComponent.kt`). In clock fill-height mode the clock fills the space above it.
-- **Clock fill height without home screen widgets**: no longer forced on when home screen widgets are off; with it off the clock sits at the top of the home screen (`ClockWidgetSettings.fillHeight`).
-- **Stock-style widgets** (replaces upstream's widget system): the home screen area below the clock and the four widget pages are cell grids of Android app widgets, edited like the stock launcher.
-  - *Grid*: as many columns as the app grid (Settings > Icons), square cells. Widgets take whole cells, can sit side by side and keep the position they are dropped in. A default size comes from the widget's target cells (Android 12+) or its minimum size (`WidgetGridLayout.kt`). Widget pages don't scroll: they hold as many rows as fit on screen, and widgets can't be placed or pushed past the last row ("No room" if a new one doesn't fit, even at its minimum size, or if a drop or resize would push another widget past it). The home screen grid still grows below the clock.
-  - *Rendering like the stock launcher*: widgets are told their real cell size (the framework subtracts its default widget padding from reported sizes, so it's added back in `AppWidgetHost.kt`), and on Android 12+ they're clipped to the system widget corner radius using the stock launcher's rules: the view with `android:id/background`, else the first view drawing a background; widgets that clip themselves are left alone (`LauncherAppWidgetHost.kt`). The resize frame sits around the cell, outside the widget.
-  - *Adding*: long press an empty spot (on widget pages this opens the picker straight away; on the home screen it opens a menu with "Add widget"), or use the "Add widget" button (Settings > Home screen, on by default). The picker's search icon sits at the right end of the search field, where the clear button appears once you type. The picker lists apps with real previews (Android 12 preview layouts, else the preview image), each widget's size in cells and an Add button. The widget lands on the long-pressed spot if it fits, else in the first free spot.
-  - *Editing*: long press a widget to pick it up and drag it to another cell; widgets in the way move down. Releasing without moving selects it: a frame with resize handles (snapping to cells, within the widget's resize limits) and a menu with Remove (with undo, which puts the widget back in its spot if that's still free, else in the first free spot, without moving other widgets) and Configure widget, if the widget supports it. Tap an empty spot or press back to finish (`WidgetGrid.kt`).
-  - Upstream's built-in weather, music, calendar, favorites and notes widgets, the edit mode with card headers, the height slider and the per-widget border/background/theme colour options are gone. Widgets always get the launcher's theme colours.
-  - *Dock on widget pages*: whenever the dock is on, the widget pages show the home screen's dock pinned at the bottom, with the home screen's icons. The pinned dock is drawn once by the scaffold, above the pages (`PinnedDockLayer` in `LauncherScaffold.kt`): between the home screen and a widget page that both show it, it stays still; otherwise it moves with the page it belongs to. Pages say whether they show it with `ScaffoldComponent.showsPinnedDock()` and pad their content by `pinnedDockHeight`.
-  - *Gestures on widget pages*: swipes off the page's own axis (for a page opened with a side swipe: up and down) run their gesture right on the widget page, without going through the home screen; a page opened with a tap gesture takes all four swipes. Actions (notifications, quick settings, recents, power menu, screen off, launching an app, settings) run on top of the widget page, which stays open (`ScaffoldComponent.runInPlace`). Pages (search, feed) replace the widget page straight away, without an animation; going back from them returns to the home screen. Swipes along the axis still open and close the page (`allowsOtherSwipes` in `ScaffoldComponent`, `onCrossDrag` and `navigateFromPageTo` in `LauncherScaffold.kt`).
-  - Widget pages don't draw the launcher's background, like the home screen, so the status and navigation bar icons follow the home screen's icon colour setting there.
-  - The clock's style editor, which upstream opened through the widget edit mode, is now "Edit clock" in the home screen's long-press menu.
-  - Existing widgets are cleared once by the database migration (`Migration_34_35`); backups store the grid layout in `widgets3.*` files and ignore older widget backups. App widget ids that are no longer placed anywhere (except the custom clock's) are freed when the launcher starts (`WidgetsService.deleteUnusedAppWidgetIds`).
-  - Pinned calendar events now show up with the other favorites and in the dock, since upstream only hid them there while a calendar widget existed.
-- **Swipes from the system gesture area are ignored**: a swipe that starts in the bottom gesture strip (where the system's go home and switch apps gestures live) no longer triggers a home screen or widget page swipe gesture. The system only takes these swipes over after the launcher has seen them start, so a sideways app switch used to also fire the swipe left/right action (`isTouchInSystemGestureArea` in `LauncherScaffold.kt`).
-- **Choose which apps can be suggested** (Settings > Search > Favorites > "Frequently used apps"): a checklist of every app, all ticked by default. Unticked apps never appear as frequently used, in the favorites or the dock, but can still be pinned by hand. Stored per profile, so the personal and work copies of an app are separate (`FrequentlyUsedAppsSettingsScreen.kt`, `FavoritesService.kt`).
-- **No suggestions from a locked private space**: its apps and shortcuts leave the frequently used items as soon as it locks. Pinned ones stay, shown as upstream's locked placeholder (`FavoritesService.kt`).
-  - Both filters run in the database, in a new `getFrequentlyUsed` query (`SearchableDao.kt`, `SavableSearchableRepository.kt`), so the frequently used rows stay full. Private space items are recognised by their key, which ends with `:<user serial>` for apps and shortcuts of other profiles.
-- **Custom search result order** (Settings > Search): the result types between "Apps" and "Search actions" can be dragged into any order, switched-off ones included, and search results follow it. Apps always come first. Defaults to upstream's result order. Launch on enter picks the first result in the same order (upstream ranks places above contacts). Stored as `searchResultOrder` (`SearchResultType` in `LauncherSettingsData.kt`), used by `SearchColumn.kt` and `SearchVM.kt`. The order is saved on drop rather than on every swap.
-- **Instant drag-and-drop reordering** everywhere (favorites, tags, search actions, filter bar, currencies, search result order): items swap as soon as the dragged item's center passes the other item's center, instead of upstream's 300 ms hover over it. In grids this is checked horizontally within a row and vertically across rows, so items of different sizes don't swap back and forth (`passedCenterOf` in `DragAndDropList.kt` and `DragAndDropGrid.kt`).
-- **Themed icons on the home screen only** (Settings > Icons > "Home screen only"): the dock uses themed icons, the app drawer, search and settings don't. `IconService` keeps a second, unthemed provider set; grid/list items on the home page (`LocalScaffoldPage`) request the themed set. Long-press popups of dock icons and the separate widgets page count as "not home" and show unthemed icons.
-- **Discreet profile switcher** (Settings > Search > Apps): the Personal / Work / Private space tabs become small right-aligned icon buttons without labels, and the "Lock" button becomes a lock icon in the same row (`ui/launcher/search/apps/AppResults.kt`).
-- **Back to Personal on device lock**: if the app drawer is on the Private space tab when the screen turns off, it switches back to the Personal tab (`ui/launcher/search/SearchColumn.kt`). Whether the private space itself locks is still up to Android's settings.
-- **No launcher haptics for the notification shade / quick settings gestures**, since the system shade already vibrates (`hapticFeedback = false` on `NotificationsComponent` and `QuickSettingsComponent`; swipe haptics in `LauncherScaffold.kt` now respect that flag).
-- **Device settings in search**: system settings pages (Wi-Fi, Bluetooth, Display, Battery, Developer options, ...) show up in the Shortcuts search results with the Settings app's icon and can be pinned. Added as a new shortcut type in `data/appshortcuts/.../DeviceSettingsShortcut.kt` with its own strings file (`device_settings_strings.xml`); `AppShortcutRepository.search` and the module's DI setup gained a few lines. Pages that don't exist on the device are left out, and turning off the shortcut search turns these off too.
-- **Fix: crash after opening Settings > Search > App shortcuts.** Upstream's `AppShortcutsSettingsRoute` was missing `@Serializable`, so saving the settings screen's state crashed whenever that page had been opened.
-- **Fixed clock tones**: with "Use theme colors", the clock, the text below it and the pills use the theme colour at two fixed tones, 90 for light and 25 for dark (`ClockLightTone` / `ClockDarkTone` in `ClockPill.kt`), the same in system light and dark mode. Upstream picked different colour roles per system theme (e.g. `primaryContainer`, which barely differed from the default clock colour). One line in each of the Analog, Binary, Digital 1/2 and Segment clocks.
-- **More currencies**: the ECB only publishes ~30 exchange rates, so the rest (e.g. TWD) are fetched from open.er-api.com (free, no key) when currency conversion is on. ECB rates always take priority. New file `data/currencies/.../SupplementaryExchangeRates.kt`, one line in `ExchangeRateWorker`. Note: this is one extra daily network request to a third party.
-- **Clock text shadow** (clock widget settings, on by default): the clock digits get a shadowed copy of the typography (`ClockTextShadow.kt`), so every clock style gets the shadow without touching each clock. Dark clock colours get a light glow instead. Text below the clock is not shadowed.
-- **Weather below the clock** (clock widget settings, on by default): Pixel "At a Glance" style line from the active weather provider, vertical clock layout only (see "Weather line from the provider's summary" below, `WeatherGlance.kt`). Tapping it opens the weather app (the system app picker if there are several weather apps, Breezy Weather included).
-- **Background pill** (clock widget settings: no pill, light pill, dark pill): puts the weather line and the part below the clock (date, alarm, music, battery) on a pill for contrast, in the clock's palette (the fixed clock tones with "Use theme colors", else black / white) (`ClockPill.kt`), translucent. Both pills are the same size.
-- **Compact clock parts**: in the vertical layout, the date, music, alarm and battery parts use two shared styles (`ClockPartText.kt`): a slightly heavier main style and a lighter accent style, with less padding. Music shows a small music icon (a play icon for apps that aren't music players) and "Title · Artist" on one line, scrolling (marquee) when it doesn't fit. The alarm shows the alarm time in 12-hour format followed by a lighter "in Nh Mm" countdown (just "in Mm" under an hour). The date and alarm replace upstream's `TextButton` with a plain clickable row (upstream code left in place, unused).
-- **Plain black / white clock** without "Use theme colors": the clock and its text are black (dark clock colours) or white instead of a dark / light shade of the theme colour, so the toggle makes a visible difference.
-- **No music playback controls** below the clock in the vertical layout; tapping the title still opens the player (`ShowMusicControls` in `MusicPartProvider.kt`).
-- **Music part only shows while playing**: upstream also keeps it up while paused; here a paused player falls back to the next part, e.g. the date (`getRanking` in `MusicPartProvider.kt`).
-- **Media apps are selected by hand**: upstream includes every music player unless you untick it; here only the apps ticked in Media control count, whatever kind of app they are (`MusicService.kt`, `MediaIntegrationSettingsScreenVM.kt`). If several have a session, whichever is playing wins, else the newest.
-- **Breezy Weather through its data sharing provider** instead of upstream's Gadgetbridge broadcast (`BreezyWeatherProvider.kt`), which has no precipitation amounts. It reads the first location in Breezy and needs the "Read Breezy Weather data" permission (requested in the weather settings). Breezy announces new data through its update notifier (enable the launcher for it in Breezy's settings), with an hourly check as a fallback. Upstream's Breezy integration screen and its setup instructions are removed.
-- **Fix: scheduled weather updates being skipped**: a run could count as too early because the last update was saved at the end of the previous run, doubling the update interval (`WeatherRepository.kt`).
-- **Weather line from the provider's summary** (`WeatherGlance.kt`, `WeatherSummary.kt`): current weather, then "Today" and "Tonight". At night: current weather, then "Tonight" and "Tomorrow" (still "Tomorrow" until 4 am, then "Today" until sunrise). Each with the provider's own icon and temperature, not upstream's daily average icon. Only Breezy Weather offers a summary, the line is hidden with other providers.
-- **Rain on the weather line**: a raindrop with the total for the next 12 hours, or a snowflake if any of it is snow, rounded to the nearest mm, "<1 mm" below that, and hidden when none is expected (`WeatherGlance.kt`). Can be turned off below the weather switch, which sits with the dynamic zone settings.
-- **Next event under the date**: in the vertical layout, the date part also shows today's current or next timed event ("Name · 3:00 pm"), or an all-day event ("Name") when no timed event is left. A timed event stays shown until it ends; when events overlap, the one that started most recently is shown. Uses the calendars enabled for search, without tasks (`TodayEvent` in `DatePartProvider.kt`).
-- **Tapping the battery part** under the clock opens the battery settings.
-- **Fix: clock and its parts (date, alarm, music) couldn't be tapped** with the dock pinned above the search bar, because the dock's full-screen layer swallowed the taps. The pinned dock is now drawn by the scaffold above the pages (see "Dock on widget pages") and has no full-screen layer that takes taps.
-- **Performance**: the home screen no longer recomposes on every scroll frame (`ClockAndWidgetsHomeComponent` uses `snapshotFlow`/`derivedStateOf` instead of reading the scroll position in composition); settings flows that were recreated on every recomposition (clock settings in `Clock()`, which recomposes every second/minute, dock rows, fill height) are now remembered; icon cache raised from 200 to 400 entries.
-- **Clock loading animations**: the clock fades in, and the weather line and dynamic zone slide open when their data arrives. Switching parts crossfades and the pill resizes smoothly (`ClockWidget.kt`, `WeatherGlance.kt`). On a cold start, loading is staggered: dynamic zone after 250 ms, weather 250 ms after that (`ClockWidgetVM.kt`).
-- **Fix: crashes when the launcher isn't the default home app.** `LauncherApps.getShortcuts` throws `SecurityException` then; the shortcut search and shortcut favorites now handle it.
-- Personal strings live in `app/ui/src/main/res/values/strings_personal.xml`, not upstream's `strings.xml`, so translations and upstream string changes merge cleanly.
-- **GitHub Actions release workflow** (`.github/workflows/personal-release.yml`): every push to `personal` builds `assemblePersonalRelease` and publishes it as a release numbered incrementally (`personal-004`, version `1.41.0-personal.004`), with the new commits as notes: the subjects of the commits that aren't on upstream, minus those the previous release already had, so rebasing onto upstream doesn't list every commit again (a reworded commit shows up as new, an amended one that keeps its subject doesn't). Local builds use the commit (`-personal-<commit>`) instead. Needs the repository secret `DEBUG_KEYSTORE` (base64 of the PC's `~/.android/debug.keystore`) so builds keep updating existing installs.
-- **Permissions after restoring a backup**: the "Restored" screen lists the permissions the main features need that aren't granted yet (default launcher / app shortcuts, notification access, contacts, calendar, location, files, work profile / private space), each with a Grant button (`ui/common/RestoredPermissions.kt`, a few lines in `RestoreBackupSheet.kt`, which now scrolls).
-- A `personal` build flavor (`assemblePersonalRelease`): app ID `de.mm20.launcher2.personal`, named "Kvaesitso Personal", version suffix `-personal-<commit>`. Installs next to the official app. Release builds are signed with the local debug key.
+- **Plain edit button on the search actions row** (`SearchBarActions.kt`).
+- **Filters for disabled search types are hidden** (`AvailableSearchFilters.kt`).
+- **Custom search result order** (Settings > Search): drag the result types into any order; apps always come first (`searchResultOrder`, `SearchColumn.kt`, `SearchVM.kt`).
+- **Choose which apps can be suggested** (Settings > Search > Favorites > "Frequently used apps") (`FrequentlyUsedAppsSettingsScreen.kt`, `FavoritesService.kt`).
+- **No suggestions from a locked private space** (`FavoritesService.kt`, `SearchableDao.kt`).
+- **Discreet profile switcher**: the Personal / Work / Private space tabs and Lock button become small icon buttons (`AppResults.kt`).
+- **Back to Personal on device lock** in the app drawer (`SearchColumn.kt`).
+- **Device settings in search**: system settings pages show up as pinnable shortcuts (`DeviceSettingsShortcut.kt`, `device_settings_strings.xml`).
+
+### Home screen and gestures
+- **Dock position** setting (Settings > Home screen): *Middle* (below the clock) or *Bottom* (pinned above the search bar) (`ClockAndWidgetsHomeComponent.kt`, `ClockHomeComponent.kt`).
+- **Clock fill height** is no longer forced on without home screen widgets (`ClockWidgetSettings.fillHeight`).
+- **Swipes from the system gesture area are ignored** (`isTouchInSystemGestureArea` in `LauncherScaffold.kt`).
+- **One haptic tap per swipe gesture**, including the notification shade and quick settings gestures (`signalledTargetPage` in `LauncherScaffold.kt`).
+- **No sideways bounce** when swiping a page further in the direction it opened (`settleVelocity` in `LauncherScaffold.kt`).
+- **Instant drag-and-drop reordering**: items swap as soon as the dragged item passes their center (`DragAndDropList.kt`, `DragAndDropGrid.kt`).
+- **Themed icons on the home screen only** (Settings > Icons > "Home screen only") (`IconService`).
+
+### Widgets
+- **Stock-style widgets** (replaces upstream's widget system): the home screen below the clock and the four widget pages are cell grids of Android app widgets, edited like the stock launcher (`WidgetGrid.kt`, `WidgetGridLayout.kt`).
+  - Widgets are sized and clipped like the stock launcher (`AppWidgetHost.kt`, `LauncherAppWidgetHost.kt`).
+  - Add widgets by long pressing an empty spot or with the "Add widget" button; the picker shows real previews (`WidgetPickerSheet.kt`).
+  - Long press a widget to move it; tap it to resize, remove or configure it.
+  - Upstream's built-in widgets and their styling options are gone. The clock's style editor is "Edit clock" in the home screen's long-press menu.
+  - Existing widgets are cleared once by the migration (`Migration_34_35`); backups use `widgets3.*` files.
+- **Dock on widget pages**: the dock is drawn once by the scaffold and stays put between pages that show it (`PinnedDockLayer` in `LauncherScaffold.kt`, `ScaffoldComponent.showsPinnedDock()`).
+- **Gestures on widget pages**: swipes off the page's own axis run their gesture right on the widget page. Actions run on top of it, pages replace it (`allowsOtherSwipes`, `runInPlace`, `CrossDragIndicator` in `ScaffoldComponent`; `onCrossDrag`, `navigateFromPageTo` in `LauncherScaffold.kt`).
+- Widget pages show the wallpaper, like the home screen.
+
+### Clock
+- **Fixed clock tones** with "Use theme colors" (`ClockLightTone` / `ClockDarkTone` in `ClockPill.kt`).
+- **Plain black / white clock** without "Use theme colors".
+- **Clock text shadow** (clock settings, on by default) (`ClockTextShadow.kt`).
+- **Background pill** (clock settings: none, light, dark) behind the weather line and clock parts (`ClockPill.kt`).
+- **Compact clock parts** with shared text styles; one-line music and a countdown for the alarm (`ClockPartText.kt`).
+- **Next event under the date** (`TodayEvent` in `DatePartProvider.kt`).
+- **Tapping the battery part** opens the battery settings.
+- **No music playback controls** below the clock (`MusicPartProvider.kt`).
+- **Music part only shows while playing** (`MusicPartProvider.kt`).
+- **Media apps are selected by hand** in Media control (`MusicService.kt`, `MediaIntegrationSettingsScreenVM.kt`).
+- **Clock loading animations** (`ClockWidget.kt`, `WeatherGlance.kt`, `ClockWidgetVM.kt`).
+
+### Weather
+- **Weather below the clock** (clock settings, on by default): an "At a Glance" style line with the provider's summary for now, today/tonight or tonight/tomorrow; tapping it opens the weather app (`WeatherGlance.kt`, `WeatherSummary.kt`). Needs Breezy Weather.
+- **Rain on the weather line**: expected rain or snow for the next 12 hours (`WeatherGlance.kt`).
+- **Breezy Weather through its data sharing provider** instead of the Gadgetbridge broadcast (`BreezyWeatherProvider.kt`). Needs the "Read Breezy Weather data" permission.
+- **More currencies** from open.er-api.com when the ECB doesn't have a rate (`SupplementaryExchangeRates.kt`). Note: one extra daily request to a third party.
+
+### Fixes and performance
+- **Fix: crash after opening Settings > Search > App shortcuts** (missing `@Serializable` on `AppShortcutsSettingsRoute`).
+- **Fix: scheduled weather updates being skipped** (`WeatherRepository.kt`).
+- **Fix: clock parts couldn't be tapped** with the dock pinned above the search bar.
+- **Fix: crashes when the launcher isn't the default home app** (shortcut search and favorites).
+- **Pinned calendar events** show up with the other favorites and in the dock.
+- **Performance**: fewer home screen recompositions, remembered settings flows, larger icon cache.
+- **Permissions after restoring a backup**: the "Restored" screen lists missing permissions with Grant buttons (`RestoredPermissions.kt`).
+
+### Build
+- A `personal` build flavor (`assemblePersonalRelease`): app ID `de.mm20.launcher2.personal`, named "Kvaesitso Personal", installs next to the official app, signed with the local debug key.
+- **GitHub Actions release workflow** (`.github/workflows/personal-release.yml`): every push to `personal` publishes a numbered release (`personal-004`) with the new commits as notes. Needs the `DEBUG_KEYSTORE` secret (base64 of `~/.android/debug.keystore`).
+- Personal strings live in `strings_personal.xml` so upstream string changes merge cleanly.
