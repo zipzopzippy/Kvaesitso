@@ -1787,21 +1787,29 @@ private fun SecondaryPage(
             key(k) {
                 val mod = when (k) {
                     component -> modifier
-                        .zIndex(2f)
                         .fillMaxSize()
                         .secondaryPageAnimation(state, backgroundColor)
 
                     base -> modifier
-                        .zIndex(1f)
                         .fillMaxSize()
                         .homePageAnimation(state, if (k.drawBackground) backgroundColor else Color.Transparent)
 
-                    else -> modifier.offset { IntOffset(x = state.size.width.toInt(), y = 0) }
+                    else -> modifier
                 }
-                CompositionLocalProvider(
-                    LocalScaffoldPage provides if (k == component || k == base) ScaffoldPage.Secondary else null
+                // The wrapper moves pages that aren't shown out of the viewport, as some (like the notification
+                // shade's bubble) don't apply the modifier they are given.
+                Box(
+                    modifier = when (k) {
+                        component -> Modifier.zIndex(2f)
+                        base -> Modifier.zIndex(1f)
+                        else -> Modifier.offset { IntOffset(x = state.size.width.toInt(), y = 0) }
+                    }
                 ) {
-                    v.invoke(mod, insets, state)
+                    CompositionLocalProvider(
+                        LocalScaffoldPage provides if (k == component || k == base) ScaffoldPage.Secondary else null
+                    ) {
+                        v.invoke(mod, insets, state)
+                    }
                 }
             }
         }
