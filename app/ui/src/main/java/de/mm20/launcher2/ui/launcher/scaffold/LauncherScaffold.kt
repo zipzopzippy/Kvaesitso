@@ -856,6 +856,7 @@ internal class LauncherScaffoldState(
 
     suspend fun onSearchBarTap() {
         if (currentComponent is SearchComponent) return
+        endEditingRequests++
         openSearch()
     }
 
@@ -1118,6 +1119,11 @@ internal class LauncherScaffoldState(
     var isLocked by mutableStateOf(initialIsLocked)
         private set
     var isSearchBarHidden by mutableStateOf(initialIsSearchBarHidden)
+        private set
+
+    // Bumped when the search bar is tapped, so pages end their editing (e.g. a selected widget) instead of
+    // leaving it open behind the search.
+    var endEditingRequests by mutableIntStateOf(0)
         private set
 
     /**
