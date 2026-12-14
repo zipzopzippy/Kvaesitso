@@ -12,6 +12,7 @@ import de.mm20.launcher2.widgets.WidgetRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 class WidgetsService(
     private val context: Context,
@@ -38,9 +39,12 @@ class WidgetsService(
         }
     }
 
-    // Frees app widget ids that are bound to this host but no longer placed anywhere.
-    // The custom clock keeps its id in the clock settings, not in the widget table.
+    private val unusedAppWidgetIdsDeleted = AtomicBoolean(false)
+
+    // Frees ids no longer placed anywhere (the custom clock's id lives in its settings).
+    // Once per process: later, ids being bound or waiting for undo aren't in the table yet.
     suspend fun deleteUnusedAppWidgetIds(appWidgetHost: AppWidgetHost) {
+        if (!unusedAppWidgetIdsDeleted.compareAndSet(false, true)) return
         val used = widgetRepository.getAppWidgetIds().toMutableSet()
         clockWidgetSettings.custom.first().widgetId?.let { used += it }
         for (id in appWidgetHost.appWidgetIds) {

@@ -6,9 +6,12 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-val gitShortSha: String = providers.exec {
-    commandLine("git", "rev-parse", "--short=8", "HEAD")
-}.standardOutput.asText.get().trim()
+// Without git (e.g. a source archive) the build still works, just without the commit in the version.
+val gitShortSha: String = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short=8", "HEAD")
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("unknown")
 
 android {
     androidResources {

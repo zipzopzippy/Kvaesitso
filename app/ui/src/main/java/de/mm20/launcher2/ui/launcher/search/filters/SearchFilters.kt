@@ -28,6 +28,8 @@ fun SearchFilters(
 ) {
     val allCategoriesEnabled = filters.allCategoriesEnabled
     val available = availableSearchFilters()
+    // A selected filter of a disabled type stays visible while it narrows the search, so it can be turned off.
+    val shows = { selected: Boolean -> selected && !allCategoriesEnabled }
     Column(
         modifier = modifier
             .padding(horizontal = 4.dp),
@@ -67,7 +69,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.search_filter_apps)) }
             )
-            if (available.files) FilterChip(
+            if (available.files || shows(filters.files)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.files && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -86,7 +88,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_files)) }
             )
-            if (available.contacts) FilterChip(
+            if (available.contacts || shows(filters.contacts)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.contacts && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -105,7 +107,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_contacts)) }
             )
-            if (available.events) FilterChip(
+            if (available.events || shows(filters.events)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.events && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -124,7 +126,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_calendar)) }
             )
-            if (available.shortcuts) FilterChip(
+            if (available.shortcuts || shows(filters.shortcuts)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.shortcuts && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -143,7 +145,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_appshortcuts)) }
             )
-            if (available.articles) FilterChip(
+            if (available.articles || shows(filters.articles)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.articles && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -162,7 +164,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_wikipedia)) }
             )
-            if (available.websites) FilterChip(
+            if (available.websites || shows(filters.websites)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.websites && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -181,7 +183,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_websites)) }
             )
-            if (available.places) FilterChip(
+            if (available.places || shows(filters.places)) FilterChip(
                 modifier = Modifier.padding(end = 16.dp),
                 selected = filters.places && (!allCategoriesEnabled || settings),
                 onClick = {
@@ -200,7 +202,7 @@ fun SearchFilters(
                 },
                 label = { Text(stringResource(R.string.preference_search_locations)) }
             )
-            if (available.tools) FilterChip(
+            if (available.tools || shows(filters.tools)) FilterChip(
                 selected = filters.tools && (!allCategoriesEnabled || settings),
                 onClick = {
                     if (settings) {

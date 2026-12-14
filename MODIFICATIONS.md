@@ -9,7 +9,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Search bar menu keeps the keyboard open** (`SearchBarMenu.kt`).
 - **No help item in the search bar menu** (`SearchBarMenu.kt`).
 - **Plain edit button on the search actions row** (`SearchBarActions.kt`).
-- **Filters for disabled search types are hidden** (`AvailableSearchFilters.kt`).
+- **Filters for disabled search types are hidden** unless selected (`AvailableSearchFilters.kt`).
 - **Custom search result order** (Settings > Search): drag the result types into any order; apps always come first (`searchResultOrder`, `SearchColumn.kt`, `SearchVM.kt`).
 - **Choose which apps can be suggested** (Settings > Search > Favorites > "Frequently used apps") (`FrequentlyUsedAppsSettingsScreen.kt`, `FavoritesService.kt`).
 - **No suggestions from a locked private space** (`FavoritesService.kt`, `SearchableDao.kt`).
