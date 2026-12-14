@@ -59,6 +59,10 @@ internal abstract class ScaffoldComponent {
     // Whether swipes off this page's own axis still run their gestures while it is open.
     open val allowsOtherSwipes: Boolean = false
 
+    // Runs this gesture's action while another page stays open, for components that don't show a page of their own.
+    // Returns false for components that do, which replace the open page instead.
+    open suspend fun runInPlace(state: LauncherScaffoldState): Boolean = false
+
     // Whether this page shows the dock pinned above the search bar.
     open fun showsPinnedDock(state: LauncherScaffoldState): Boolean = false
 

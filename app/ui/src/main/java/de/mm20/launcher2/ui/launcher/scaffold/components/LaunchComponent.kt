@@ -39,8 +39,20 @@ internal class LaunchComponent(
         )
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        launch()
+        return true
+    }
+
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
+        launch()
+
+        delay(500.milliseconds)
+        state.reset()
+    }
+
+    private fun launch() {
         val view = activity.window.decorView
         val options = ActivityOptionsCompat.makeClipRevealAnimation(
             view,
@@ -51,9 +63,6 @@ internal class LaunchComponent(
         )
 
         searchable.launch(activity, options.toBundle())
-
-        delay(500.milliseconds)
-        state.reset()
     }
 
     override fun homePageModifier(

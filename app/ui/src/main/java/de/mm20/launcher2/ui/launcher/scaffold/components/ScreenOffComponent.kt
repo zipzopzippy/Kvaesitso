@@ -101,6 +101,13 @@ internal object ScreenOffComponent : ScaffoldComponent(), KoinComponent {
         }
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        if (permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) {
+            globalActionService.lockScreen()
+        }
+        return true
+    }
+
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
         if (!permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) {

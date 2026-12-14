@@ -620,13 +620,27 @@ internal class LauncherScaffoldState(
         return speed > velocityThreshold || distance > rubberbandThreshold && speed > -velocityThreshold
     }
 
+    // Runs a gesture from an open page without going through the home screen: actions run on top of the page,
+    // pages replace it straight away.
     private suspend fun navigateFromPageTo(gesture: Gesture) {
         val component = config[gesture]?.component ?: return
-        if (component.hapticFeedback) {
-            getAnimationController(gesture)?.let { onHapticFeedback(it.getHapticFeedbackType()) }
+        val controller = getAnimationController(gesture) ?: return
+        val outgoing = currentComponent ?: return
+        if (component.hapticFeedback) onHapticFeedback(controller.getHapticFeedbackType())
+        if (component.runInPlace(this)) return
+
+        offsetAnimatable.stop()
+        withContext(NonCancellable) {
+            outgoing.onPreDismiss(this@LauncherScaffoldState)
+            component.onPreActivate(this@LauncherScaffoldState)
+            // Settled on the new page in a single frame, so the home screen never shows in between.
+            isSettledOnSecondaryPage = true
+            currentOffset3D = controller.calculateTargetOffset(gesture, ScaffoldPage.Secondary, size)
+            currentGesture = gesture
+            secondaryPageSearchBarOffset = 0f
+            outgoing.onDismiss(this@LauncherScaffoldState)
+            component.onActivate(this@LauncherScaffoldState)
         }
-        navigateBack(fast = true)
-        navigateToPage(gesture)
     }
 
     private fun getSwipeDirection(config: ScaffoldConfiguration, offset: Offset): Gesture? {
