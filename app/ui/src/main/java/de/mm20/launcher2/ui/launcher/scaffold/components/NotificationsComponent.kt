@@ -95,6 +95,11 @@ internal object NotificationsComponent : ScaffoldComponent(), KoinComponent {
         state.navigateBack()
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        globalActionService.openNotificationDrawer()
+        return true
+    }
+
     @SuppressLint("ModifierFactoryExtensionFunction")
     override fun homePageModifier(
         state: LauncherScaffoldState,

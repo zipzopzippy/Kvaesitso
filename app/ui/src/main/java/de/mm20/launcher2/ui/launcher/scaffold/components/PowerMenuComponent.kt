@@ -175,6 +175,13 @@ internal object PowerMenuComponent : ScaffoldComponent(), KoinComponent {
         state.navigateBack(true)
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        if (permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) {
+            globalActionService.openPowerDialog()
+        }
+        return true
+    }
+
     @SuppressLint("ModifierFactoryExtensionFunction")
     override fun homePageModifier(
         state: LauncherScaffoldState,

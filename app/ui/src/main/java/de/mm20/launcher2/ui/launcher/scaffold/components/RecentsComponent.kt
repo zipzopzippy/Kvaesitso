@@ -78,6 +78,13 @@ internal object RecentsComponent : ScaffoldComponent(), KoinComponent {
         state.navigateBack()
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        if (permissionsManager.checkPermissionOnce(PermissionGroup.Accessibility)) {
+            globalActionService.openRecents()
+        }
+        return true
+    }
+
     @SuppressLint("ModifierFactoryExtensionFunction")
     override fun homePageModifier(
         state: LauncherScaffoldState,

@@ -51,4 +51,9 @@ internal class DismissComponent(private val activity: Activity) : ScaffoldCompon
         super.onActivate(state)
         activity.finish()
     }
+
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        activity.finish()
+        return true
+    }
 }

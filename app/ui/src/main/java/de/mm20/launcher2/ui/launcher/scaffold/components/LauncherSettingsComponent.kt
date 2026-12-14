@@ -95,8 +95,20 @@ internal class LauncherSettingsComponent(
         }
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        openSettings()
+        return true
+    }
+
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
+        openSettings()
+
+        delay(500.milliseconds)
+        state.reset()
+    }
+
+    private fun openSettings() {
         val view = activity.window.decorView
         val options = ActivityOptionsCompat.makeClipRevealAnimation(
             view,
@@ -109,9 +121,6 @@ internal class LauncherSettingsComponent(
         val intent = Intent(activity, SettingsActivity::class.java)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         activity.startActivity(intent, options.toBundle())
-
-        delay(500.milliseconds)
-        state.reset()
     }
 
     override fun homePageModifier(

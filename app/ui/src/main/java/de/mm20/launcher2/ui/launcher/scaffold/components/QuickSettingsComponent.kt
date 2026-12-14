@@ -96,6 +96,11 @@ internal object QuickSettingsComponent : ScaffoldComponent(), KoinComponent {
         state.navigateBack()
     }
 
+    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
+        globalActionService.openQuickSettings()
+        return true
+    }
+
     @SuppressLint("ModifierFactoryExtensionFunction")
     override fun homePageModifier(
         state: LauncherScaffoldState,
