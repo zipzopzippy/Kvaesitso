@@ -38,11 +38,6 @@ internal object QuickSettingsComponent : ScaffoldComponent(), KoinComponent {
         )
     }
 
-    @Composable
-    override fun CrossDragIndicator(progress: Float) {
-        ShadeGestureIndicator(progress = progress, icon = R.drawable.dashboard_2_24px)
-    }
-
     override fun onPreActivate(state: LauncherScaffoldState) {
         super.onPreActivate(state)
         globalActionService.openQuickSettings()
@@ -52,11 +47,6 @@ internal object QuickSettingsComponent : ScaffoldComponent(), KoinComponent {
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
         state.navigateBack()
-    }
-
-    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        globalActionService.openQuickSettings()
-        return true
     }
 
     @SuppressLint("ModifierFactoryExtensionFunction")

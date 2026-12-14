@@ -95,11 +95,6 @@ internal class LauncherSettingsComponent(
         }
     }
 
-    override suspend fun runInPlace(state: LauncherScaffoldState): Boolean {
-        openSettings()
-        return true
-    }
-
     override suspend fun onActivate(state: LauncherScaffoldState) {
         super.onActivate(state)
         openSettings()
