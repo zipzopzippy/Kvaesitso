@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -1824,14 +1825,20 @@ private fun PinnedDockLayer(
     insets: PaddingValues,
 ) {
     val uiSettings: UiSettings = koinInject()
-    LaunchedEffect(Unit) {
-        uiSettings.dock.collect { state.dockEnabled = it }
+    // The scaffold state is recreated when the config or screen size changes (e.g. after the
+    // launcher was in the background for a while), so copy the dock setting and height into
+    // whichever state is current instead of only the first one.
+    val dockEnabled by remember { uiSettings.dock }.collectAsState(state.dockEnabled)
+    var dockHeight by remember { mutableIntStateOf(state.pinnedDockHeight) }
+    SideEffect {
+        state.dockEnabled = dockEnabled
+        state.pinnedDockHeight = dockHeight
     }
 
     val onHome = state.homeComponent.showsPinnedDock(state)
     val component = state.currentComponent
     val onPage = component?.showsPinnedDock(state) == true
-    if (!onHome && !onPage && !state.dockEnabled) return
+    if (!onHome && !onPage && !dockEnabled) return
     val dockProvider = remember { FavoritesPartProvider() }
 
     val animation = when {
@@ -1852,7 +1859,7 @@ private fun PinnedDockLayer(
                 .align(Alignment.BottomCenter)
                 .padding(insets)
                 .fillMaxWidth()
-                .onSizeChanged { state.pinnedDockHeight = it.height }
+                .onSizeChanged { dockHeight = it.height }
                 .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
         ) {
             CompositionLocalProvider(LocalScaffoldPage provides ScaffoldPage.Home) {
