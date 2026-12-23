@@ -5,5 +5,6 @@ import org.koin.dsl.module
 
 val iconsModule = module {
     single { IconPackManager(androidContext(), get()) }
+    single { DockIconCache(androidContext(), get()) }
     single { IconService(androidContext(), get(), get(), get(), get()) }
 }
