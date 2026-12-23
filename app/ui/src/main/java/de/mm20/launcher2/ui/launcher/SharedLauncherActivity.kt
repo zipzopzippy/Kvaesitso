@@ -43,6 +43,7 @@ import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.preferences.SystemBarColors
 import de.mm20.launcher2.preferences.WidgetScreenTarget
 import de.mm20.launcher2.search.SavableSearchable
+import de.mm20.launcher2.services.favorites.FavoritesService
 import de.mm20.launcher2.ui.base.BaseActivity
 import de.mm20.launcher2.ui.base.ProvideCompositionLocals
 import de.mm20.launcher2.ui.component.NavBarEffects
@@ -81,6 +82,7 @@ import de.mm20.launcher2.ui.locals.LocalWindowSize
 import de.mm20.launcher2.ui.overlays.OverlayHost
 import de.mm20.launcher2.ui.theme.LauncherTheme
 import de.mm20.launcher2.ui.theme.wallpaperColorsAsState
+import org.koin.android.ext.android.inject
 
 
 abstract class SharedLauncherActivity(
@@ -88,6 +90,7 @@ abstract class SharedLauncherActivity(
 ) : BaseActivity() {
 
     private val viewModel: LauncherScaffoldVM by viewModels()
+    private val favoritesService: FavoritesService by inject()
 
     internal val enterHomeTransitionManager = EnterHomeTransitionManager()
 
@@ -479,6 +482,11 @@ abstract class SharedLauncherActivity(
     override fun onPause() {
         super.onPause()
         isNewIntent = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        favoritesService.commitLaunches()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

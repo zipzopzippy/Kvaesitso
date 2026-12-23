@@ -32,6 +32,8 @@ class FavoritesService internal constructor(
         .debounce(1.seconds)
         .onStart { emit(EmptyEvent) }
 
+    private val pendingLaunches = mutableListOf<SavableSearchable>()
+
     fun getFavorites(
         includeTypes: List<String>? = null,
         excludeTypes: List<String>? = null,
@@ -102,6 +104,7 @@ class FavoritesService internal constructor(
     }
 
     fun reset(searchable: SavableSearchable) {
+        discardPendingLaunches(searchable)
         searchableRepository.update(
             searchable,
             pinned = false,
@@ -125,8 +128,28 @@ class FavoritesService internal constructor(
         )
     }
 
+    /**
+     * Record that an item has been launched. The launch isn't counted until [commitLaunches] is
+     * called, because it can change the order of favorites and search results, and they should not
+     * move while they are still visible.
+     */
     fun reportLaunch(searchable: SavableSearchable) {
-        searchableRepository.touch(searchable)
+        synchronized(pendingLaunches) { pendingLaunches.add(searchable) }
+    }
+
+    /**
+     * Count all launches that have been reported since the last call. Call this when the launcher
+     * is no longer visible.
+     */
+    fun commitLaunches() {
+        val launches = synchronized(pendingLaunches) {
+            pendingLaunches.toList().also { pendingLaunches.clear() }
+        }
+        launches.forEach { searchableRepository.touch(it) }
+    }
+
+    private fun discardPendingLaunches(searchable: SavableSearchable) {
+        synchronized(pendingLaunches) { pendingLaunches.removeAll { it.key == searchable.key } }
     }
 
     fun updateFavorites(
@@ -140,6 +163,7 @@ class FavoritesService internal constructor(
     }
 
     fun delete(searchable: SavableSearchable) {
+        discardPendingLaunches(searchable)
         searchableRepository.delete(searchable)
     }
 
