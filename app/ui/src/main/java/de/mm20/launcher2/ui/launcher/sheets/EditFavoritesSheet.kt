@@ -310,7 +310,7 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary
                             )
-                            if (it.section == FavoritesSheetSection.FrequentlyUsed) {
+                            if (it.section != FavoritesSheetSection.AutomaticallySorted) {
                                 FilledTonalIconToggleButton(
                                     modifier = Modifier.offset(x = 4.dp),
                                     checked = showSettings,
@@ -323,7 +323,8 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                                         contentDescription = null
                                     )
                                 }
-                            } else {
+                            }
+                            if (it.section != FavoritesSheetSection.FrequentlyUsed) {
                                 FilledTonalIconButton(
                                     modifier = Modifier.offset(x = 4.dp),
                                     onClick = {
@@ -336,6 +337,8 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                                 }
                             }
                         }
+                        val isManuallySorted = it.section == FavoritesSheetSection.ManuallySorted
+                        val manuallySortedInSearch by viewModel.manuallySortedInSearch.collectAsState()
                         val enableFrequentlyUsed by viewModel.enableFrequentlyUsed.collectAsState()
                         val frequentlyUsedRows by viewModel.frequentlyUsedRows.collectAsState()
                         AnimatedVisibility(showSettings) {
@@ -360,17 +363,22 @@ fun ReorderFavoritesGrid(viewModel: EditFavoritesSheetVM, paddingValues: Padding
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .padding(end = 16.dp),
-                                            text = stringResource(R.string.frequently_used_show_in_favorites),
+                                            text = stringResource(
+                                                if (isManuallySorted) R.string.manually_sorted_show_in_app_grid
+                                                else R.string.frequently_used_show_in_favorites
+                                            ),
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                         Switch(
-                                            checked = enableFrequentlyUsed == true,
+                                            checked = if (isManuallySorted) manuallySortedInSearch == true
+                                            else enableFrequentlyUsed == true,
                                             onCheckedChange = {
-                                                viewModel.setFrequentlyUsed(it)
+                                                if (isManuallySorted) viewModel.setManuallySortedInSearch(it)
+                                                else viewModel.setFrequentlyUsed(it)
                                             }
                                         )
                                     }
-                                    AnimatedVisibility(enableFrequentlyUsed == true) {
+                                    AnimatedVisibility(!isManuallySorted && enableFrequentlyUsed == true) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()

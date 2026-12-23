@@ -9,6 +9,7 @@ data class FavoritesSettingsData(
     val columns: Int,
     val frequentlyUsed: Boolean,
     val frequentlyUsedRows: Int,
+    val manuallySortedInSearch: Boolean,
 )
 
 class FavoritesSettings internal constructor(
@@ -18,6 +19,7 @@ class FavoritesSettings internal constructor(
         columns = it.gridColumnCount,
         frequentlyUsed = it.favoritesFrequentlyUsed,
         frequentlyUsedRows = it.favoritesFrequentlyUsedRows,
+        manuallySortedInSearch = it.favoritesManuallySortedInSearch,
     )
 }.distinctUntilChanged()) {
 
@@ -26,6 +28,16 @@ class FavoritesSettings internal constructor(
 
     fun setShowEditButton(showEditButton: Boolean) {
         dataStore.update { it.copy(favoritesEditButton = showEditButton) }
+    }
+
+    /**
+     * Whether manually sorted pinned items are shown in the favorites above the app grid.
+     */
+    val manuallySortedInSearch: Flow<Boolean>
+        get() = dataStore.data.map { it.favoritesManuallySortedInSearch }.distinctUntilChanged()
+
+    fun setManuallySortedInSearch(manuallySortedInSearch: Boolean) {
+        dataStore.update { it.copy(favoritesManuallySortedInSearch = manuallySortedInSearch) }
     }
 
     val frequentlyUsed: Flow<Boolean>

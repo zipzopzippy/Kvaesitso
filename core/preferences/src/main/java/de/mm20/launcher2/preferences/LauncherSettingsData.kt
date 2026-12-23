@@ -71,6 +71,7 @@ data class LauncherSettingsData internal constructor(
     val homeScreenWidgets: Boolean = false,
 
     val favoritesEnabled: Boolean = true,
+    val favoritesManuallySortedInSearch: Boolean = true,
     val favoritesFrequentlyUsed: Boolean = true,
     val favoritesFrequentlyUsedRows: Int = 1,
     val favoritesFrequentlyUsedExcluded: Set<String> = emptySet(),
