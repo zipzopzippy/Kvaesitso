@@ -321,6 +321,13 @@ class IconService internal constructor(
     }
 
 
+    /**
+     * Drop all cached icons. Icons that are still in use are not affected.
+     */
+    fun trimMemory() {
+        cache.evictAll()
+    }
+
     fun requestIconPackListUpdate() {
         scope.launch {
             iconPackManager.updateIconPacks().also {

@@ -37,6 +37,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import de.mm20.launcher2.icons.DockIconCache
+import de.mm20.launcher2.icons.IconService
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.GestureAction
 import de.mm20.launcher2.preferences.SearchBarColors
@@ -69,6 +70,7 @@ import de.mm20.launcher2.ui.launcher.scaffold.components.ScreenOffComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SearchComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.SecretComponent
 import de.mm20.launcher2.ui.launcher.scaffold.components.WidgetsComponent
+import de.mm20.launcher2.ui.launcher.search.DefaultListItemViewModelStore
 import de.mm20.launcher2.ui.launcher.sheets.LauncherBottomSheetManager
 import de.mm20.launcher2.ui.launcher.sheets.LauncherBottomSheets
 import de.mm20.launcher2.ui.launcher.sheets.LocalBottomSheetManager
@@ -93,6 +95,7 @@ abstract class SharedLauncherActivity(
 
     private val viewModel: LauncherScaffoldVM by viewModels()
     private val favoritesService: FavoritesService by inject()
+    private val iconService: IconService by inject()
 
     internal val enterHomeTransitionManager = EnterHomeTransitionManager()
 
@@ -492,6 +495,14 @@ abstract class SharedLauncherActivity(
     override fun onStop() {
         super.onStop()
         favoritesService.commitLaunches()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            DefaultListItemViewModelStore.trimMemory()
+            iconService.trimMemory()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -66,6 +66,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Pinned calendar events** show up with the other favorites and in the dock.
 - **Performance**: fewer home screen recompositions, remembered settings flows, larger icon cache.
 - **Faster cold start**: the home screen doesn't wait for the apps assigned to gestures (`LauncherScaffoldVM.kt`), and the last dock is drawn from disk until the real one has loaded (`DockIconCache.kt`, `FavoritesPartProvider.kt`).
+- **Icon caches are freed in the background** when Android asks for memory (`onTrimMemory` in `SharedLauncherActivity.kt`).
 - **Permissions after restoring a backup**: the "Restored" screen lists missing permissions with Grant buttons (`RestoredPermissions.kt`).
 
 ### Build
