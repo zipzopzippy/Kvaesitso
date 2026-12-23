@@ -45,4 +45,7 @@
     <string name="preference_widgets_add_button" translatable="false">Add widget button</string>
     <string name="preference_widgets_add_button_summary" translatable="false">Show an \"Add widget\" button below the widgets. Long press an empty spot to add widgets either way.</string>
     <string name="widget_no_room" translatable="false">No room for this widget on this page</string>
+    <string name="manually_sorted_show_in_app_grid" translatable="false">Show above app grid</string>
+    <string name="preference_favorites_manually_sorted_in_search" translatable="false">Manually sorted items above app grid</string>
+    <string name="preference_favorites_manually_sorted_in_search_summary" translatable="false">Turn off to only show them in the dock</string>
 </resources>

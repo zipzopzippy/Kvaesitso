@@ -42,6 +42,16 @@ fun FavoritesSettingsScreen() {
                         showEditSheet = true
                     }
                 )
+                val manuallySortedInSearch by viewModel.manuallySortedInSearch.collectAsState()
+                SwitchPreference(
+                    title = stringResource(R.string.preference_favorites_manually_sorted_in_search),
+                    summary = stringResource(R.string.preference_favorites_manually_sorted_in_search_summary),
+                    value = manuallySortedInSearch == true,
+                    onValueChanged = {
+                        viewModel.setManuallySortedInSearch(it)
+                    },
+                    icon = R.drawable.apps_24px,
+                )
             }
         }
         item {

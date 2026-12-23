@@ -53,6 +53,8 @@ abstract class FavoritesVM : ViewModel(), KoinComponent {
                     val pinned = favoritesService.getFavorites(
                         excludeTypes = listOf("tag"),
                         minPinnedLevel = PinnedLevel.AutomaticallySorted,
+                        maxPinnedLevel = if (it.manuallySortedInSearch) PinnedLevel.ManuallySorted
+                        else PinnedLevel.AutomaticallySorted,
                         limit = 10 * columns,
                     )
                     if (includeFrequentlyUsed) {

@@ -253,6 +253,12 @@ class EditFavoritesSheetVM : ViewModel(), KoinComponent {
         }
     }
 
+    val manuallySortedInSearch = favoritesSettings.manuallySortedInSearch
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    fun setManuallySortedInSearch(manuallySortedInSearch: Boolean) {
+        favoritesSettings.setManuallySortedInSearch(manuallySortedInSearch)
+    }
+
     val enableFrequentlyUsed = favoritesSettings.frequentlyUsed
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     fun setFrequentlyUsed(frequentlyUsed: Boolean) {

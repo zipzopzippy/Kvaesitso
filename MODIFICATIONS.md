@@ -13,6 +13,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Custom search result order** (Settings > Search): drag the result types into any order; apps always come first (`searchResultOrder`, `SearchColumn.kt`, `SearchVM.kt`).
 - **Choose which apps can be suggested** (Settings > Search > Favorites > "Frequently used apps") (`FrequentlyUsedAppsSettingsScreen.kt`, `FavoritesService.kt`).
 - **Results and favorites stay put when launching something**: launches are only counted once the launcher is off screen, since they change the order (`reportLaunch` / `commitLaunches` in `FavoritesService.kt`).
+- **Hide manually sorted favorites above the app grid** (Edit favorites > gear next to "Pinned – manually sorted", or Settings > Search > Favorites); they stay in the dock (`favoritesManuallySortedInSearch`, `FavoritesVM.kt`).
 - **No suggestions from a locked private space** (`FavoritesService.kt`, `SearchableDao.kt`).
 - **Discreet profile switcher**: the Personal / Work / Private space tabs and Lock button become small icon buttons (`AppResults.kt`).
 - **Back to Personal on device lock** in the app drawer (`SearchColumn.kt`).

@@ -16,6 +16,12 @@ class FavoritesSettingsScreenVM: ViewModel(), KoinComponent {
     private val favoritesSettings: FavoritesSettings by inject()
     private val rankingSettings: RankingSettings by inject()
 
+    val manuallySortedInSearch = favoritesSettings.manuallySortedInSearch
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    fun setManuallySortedInSearch(manuallySortedInSearch: Boolean) {
+        favoritesSettings.setManuallySortedInSearch(manuallySortedInSearch)
+    }
+
     val frequentlyUsed = favoritesSettings.frequentlyUsed
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     fun setFrequentlyUsed(frequentlyUsed: Boolean) {
