@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -84,7 +85,9 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
     val searchBarStyle = uiSettings.searchBarStyle
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchBarStyle.Transparent)
 
-    val gestureState: StateFlow<GestureState?> = gestureSettings.map { settings ->
+    private var hasGestureState = false
+
+    val gestureState: StateFlow<GestureState?> = gestureSettings.transformLatest { settings ->
             val swipeLeftAction = settings.swipeLeft
             val swipeRightAction = settings.swipeRight
             val swipeDownAction = settings.swipeDown
@@ -100,7 +103,7 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
             val longPressAppKey = (longPressAction as? GestureAction.Launch)?.key
             val doubleTapAppKey = (doubleTapAction as? GestureAction.Launch)?.key
             val homeButtonAppKey = (homeButtonAction as? GestureAction.Launch)?.key
-            val apps = listOfNotNull(
+            val appKeys = listOfNotNull(
                 swipeLeftAppKey,
                 swipeRightAppKey,
                 swipeDownAppKey,
@@ -108,9 +111,9 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
                 longPressAppKey,
                 doubleTapAppKey,
                 homeButtonAppKey,
-            ).let { searchableRepository.getByKeys(it).first() }
+            )
 
-            GestureState(
+            fun buildState(apps: List<SavableSearchable>) = GestureState(
                 swipeLeftAction = swipeLeftAction,
                 swipeRightAction = swipeRightAction,
                 swipeDownAction = swipeDownAction,
@@ -126,6 +129,11 @@ class LauncherScaffoldVM : ViewModel(), KoinComponent {
                 doubleTapApp = apps.find { it.key == doubleTapAppKey },
                 homeButtonApp = apps.find { it.key == homeButtonAppKey },
             )
+
+            // The launcher shows nothing until this has a value, so don't make it wait for apps
+            if (!hasGestureState || appKeys.isEmpty()) emit(buildState(emptyList()))
+            hasGestureState = true
+            if (appKeys.isNotEmpty()) emit(buildState(searchableRepository.getByKeys(appKeys).first()))
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 

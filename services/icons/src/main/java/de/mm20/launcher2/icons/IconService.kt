@@ -154,8 +154,9 @@ class IconService internal constructor(
                         ForceThemedIconTransformation()
                     )
 
-                    (if (homeScreen) iconProviders else nonHomeIconProviders).value = providers
+                    // Providers last: icons aren't resolved until there are any
                     (if (homeScreen) this@IconService.transformations else nonHomeTransformations).value = transformations
+                    (if (homeScreen) iconProviders else nonHomeIconProviders).value = providers
                 }
             }
         }
@@ -203,7 +204,11 @@ class IconService internal constructor(
         val iconProviders = if (homeScreen) iconProviders else nonHomeIconProviders
         val transformations = if (homeScreen) transformations else nonHomeTransformations
 
-        return combine(customIcon, iconProviders, transformations) { ci, pr, tr ->
+        return combine(
+            customIcon,
+            iconProviders.filter { it.isNotEmpty() },
+            transformations,
+        ) { ci, pr, tr ->
             resolveIcon(searchable, pr, tr, size, ci)
         }
     }
@@ -216,7 +221,10 @@ class IconService internal constructor(
     ): Flow<LauncherIcon?> {
         val iconProviders = if (homeScreen) iconProviders else nonHomeIconProviders
         val transformations = if (homeScreen) transformations else nonHomeTransformations
-        return combine(iconProviders, transformations) { providers, transformations ->
+        return combine(
+            iconProviders.filter { it.isNotEmpty() },
+            transformations,
+        ) { providers, transformations ->
             resolveIcon(searchable, providers, transformations, size, customIcon)
         }
     }
