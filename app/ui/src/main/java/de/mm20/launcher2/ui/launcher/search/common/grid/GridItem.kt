@@ -62,6 +62,7 @@ import de.mm20.launcher2.search.SavableSearchable
 import de.mm20.launcher2.search.Searchable
 import de.mm20.launcher2.search.Website
 import de.mm20.launcher2.ui.component.LauncherCard
+import de.mm20.launcher2.ui.component.LocalCachedIcons
 import de.mm20.launcher2.ui.component.LocalIconShape
 import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.ktx.toPixels
@@ -162,6 +163,7 @@ fun GridItem(
         }
 
         val iconShape = LocalIconShape.current
+        val cachedIcons = LocalCachedIcons.current
 
         Box(
             modifier = if (highlight) {
@@ -191,6 +193,7 @@ fun GridItem(
                 size = LocalGridSettings.current.iconSize.dp,
                 badge = { badge },
                 icon = { icon },
+                placeholder = { cachedIcons[item.key] },
             )
         }
         if (showLabels) {

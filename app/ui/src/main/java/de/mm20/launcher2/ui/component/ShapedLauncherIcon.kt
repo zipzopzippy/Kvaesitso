@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.mm20.launcher2.badges.Badge
 import de.mm20.launcher2.badges.BadgeIcon
+import de.mm20.launcher2.icons.CachedDockIcon
 import de.mm20.launcher2.icons.ClockLayer
 import de.mm20.launcher2.icons.ClockSublayer
 import de.mm20.launcher2.icons.ClockSublayerRole
@@ -95,7 +96,8 @@ fun ShapedLauncherIcon(
     size: Dp,
     icon: () -> LauncherIcon? = { null },
     badge: () -> Badge? = { null },
-    shape: Shape = LocalIconShape.current
+    shape: Shape = LocalIconShape.current,
+    placeholder: () -> CachedDockIcon? = { null },
 ) {
 
     val _icon = icon()
@@ -110,15 +112,7 @@ fun ShapedLauncherIcon(
         )
     }
 
-    val defaultIconSize = LocalGridSettings.current.iconSize.dp
-
-    val renderSettings = LauncherIconRenderSettings(
-        size = defaultIconSize.toPixels().toInt(),
-        fgThemeColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb(),
-        bgThemeColor = MaterialTheme.colorScheme.primaryContainer.toArgb(),
-        fgTone = if (LocalDarkTheme.current) 90 else 10,
-        bgTone = if (LocalDarkTheme.current) 30 else 90,
-    )
+    val renderSettings = launcherIconRenderSettings()
 
     var currentBitmap by remember {
         mutableStateOf(currentIcon?.getCachedBitmap(renderSettings))
@@ -146,25 +140,14 @@ fun ShapedLauncherIcon(
         ) {
             val bmp = currentBitmap
             val ic = currentIcon
+            val cachedIcon = placeholder()
             if (bmp != null && ic != null) {
-                Canvas(
-                    modifier = Modifier
-                        .requiredSize(defaultIconSize)
-                        .scale(size / defaultIconSize, TransformOrigin.Center)
-                ) {
-                    val brush = BitmapShaderBrush(bmp)
-                    if (ic.backgroundLayer is TransparentLayer) {
-                        drawRect(brush)
-                    } else {
-                        val outline =
-                            shape.createOutline(
-                                this.size,
-                                layoutDirection,
-                                Density(density, fontScale)
-                            )
-                        drawOutline(outline, brush)
-                    }
-                }
+                IconBitmap(
+                    bitmap = bmp,
+                    hasBackground = ic.backgroundLayer !is TransparentLayer,
+                    size = size,
+                    shape = shape,
+                )
                 // Background layer is always static layer, color layer, or transparent layer
                 val fg = ic.foregroundLayer
                 when (fg) {
@@ -227,6 +210,13 @@ fun ShapedLauncherIcon(
                     }
                     else -> {}
                 }
+            } else if (cachedIcon != null) {
+                IconBitmap(
+                    bitmap = cachedIcon.bitmap,
+                    hasBackground = cachedIcon.hasBackground,
+                    size = size,
+                    shape = shape,
+                )
             } else {
                 val color = MaterialTheme.colorScheme.secondaryContainer
                 Canvas(
@@ -247,6 +237,43 @@ fun ShapedLauncherIcon(
                     .align(Alignment.BottomEnd)     ,
                 size = size * 0.33f
             )
+        }
+    }
+}
+
+@Composable
+fun launcherIconRenderSettings() = LauncherIconRenderSettings(
+    size = LocalGridSettings.current.iconSize.dp.toPixels().toInt(),
+    fgThemeColor = MaterialTheme.colorScheme.onPrimaryContainer.toArgb(),
+    bgThemeColor = MaterialTheme.colorScheme.primaryContainer.toArgb(),
+    fgTone = if (LocalDarkTheme.current) 90 else 10,
+    bgTone = if (LocalDarkTheme.current) 30 else 90,
+)
+
+@Composable
+private fun IconBitmap(
+    bitmap: Bitmap,
+    hasBackground: Boolean,
+    size: Dp,
+    shape: Shape,
+) {
+    val defaultIconSize = LocalGridSettings.current.iconSize.dp
+    Canvas(
+        modifier = Modifier
+            .requiredSize(defaultIconSize)
+            .scale(size / defaultIconSize, TransformOrigin.Center)
+    ) {
+        val brush = BitmapShaderBrush(bitmap)
+        if (!hasBackground) {
+            drawRect(brush)
+        } else {
+            val outline =
+                shape.createOutline(
+                    this.size,
+                    layoutDirection,
+                    Density(density, fontScale)
+                )
+            drawOutline(outline, brush)
         }
     }
 }
@@ -312,6 +339,11 @@ class BitmapShaderBrush(
     }
 
 }
+
+/**
+ * Images to show in place of icons that have not been loaded yet, by item key
+ */
+val LocalCachedIcons = compositionLocalOf<Map<String, CachedDockIcon>> { emptyMap() }
 
 val LocalIconShape = compositionLocalOf<Shape> { CircleShape }
 

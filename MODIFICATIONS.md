@@ -65,6 +65,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Fix: crashes when the launcher isn't the default home app** (shortcut search and favorites).
 - **Pinned calendar events** show up with the other favorites and in the dock.
 - **Performance**: fewer home screen recompositions, remembered settings flows, larger icon cache.
+- **Faster cold start**: the home screen doesn't wait for the apps assigned to gestures (`LauncherScaffoldVM.kt`), and the last dock is drawn from disk until the real one has loaded (`DockIconCache.kt`, `FavoritesPartProvider.kt`).
 - **Permissions after restoring a backup**: the "Restored" screen lists missing permissions with Grant buttons (`RestoredPermissions.kt`).
 
 ### Build
