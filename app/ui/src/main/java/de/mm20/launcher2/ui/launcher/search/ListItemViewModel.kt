@@ -2,6 +2,7 @@ package de.mm20.launcher2.ui.launcher.search
 
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,15 @@ class ListItemViewModelStore() {
     fun clear() {
         cache.evictAll()
     }
+
+    /**
+     * Remove all view models that are not used by any item that is currently composed
+     */
+    fun trimMemory() {
+        for ((key, viewModel) in cache.snapshot()) {
+            if (viewModel.activeItems == 0) cache.remove(key)
+        }
+    }
 }
 
 private class ViewModelCache: LruCache<String, ListItemViewModel>(500) {
@@ -49,6 +59,13 @@ private class ViewModelCache: LruCache<String, ListItemViewModel>(500) {
  */
 open class ListItemViewModel {
     val viewModelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * How many composed items are using this view model
+     */
+    @PublishedApi
+    internal var activeItems = 0
+
     fun clear() {
         viewModelScope.coroutineContext.cancel()
         onCleared()
@@ -58,12 +75,19 @@ open class ListItemViewModel {
     }
 }
 
-val LocalListItemViewModelStore = staticCompositionLocalOf { ListItemViewModelStore() }
+internal val DefaultListItemViewModelStore = ListItemViewModelStore()
+
+val LocalListItemViewModelStore = staticCompositionLocalOf { DefaultListItemViewModelStore }
 
 @Composable
 inline fun <reified T: ListItemViewModel>listItemViewModel(key: String): T {
     val store = LocalListItemViewModelStore.current
-    return remember(key) {
-        store[key]
+    val viewModel = remember(key) {
+        store.get<T>(key)
     }
+    DisposableEffect(viewModel) {
+        viewModel.activeItems++
+        onDispose { viewModel.activeItems-- }
+    }
+    return viewModel
 }
