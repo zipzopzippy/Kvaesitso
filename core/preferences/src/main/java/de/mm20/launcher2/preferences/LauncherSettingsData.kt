@@ -83,6 +83,8 @@ data class LauncherSettingsData internal constructor(
     val appsDiscreetProfileSwitcher: Boolean = false,
 
     val fileSearchProviders: Set<String> = setOf("local"),
+    /** Relative to the internal storage, or absolute paths if they are on another storage. */
+    val fileSearchExcludedFolders: Set<String> = setOf("Android"),
 
     @Deprecated("Use contactSearchProviders `local` instead")
     val contactSearchEnabled: Boolean = true,

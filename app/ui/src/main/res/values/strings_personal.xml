@@ -48,4 +48,12 @@
     <string name="manually_sorted_show_in_app_grid" translatable="false">Show above app grid</string>
     <string name="preference_favorites_manually_sorted_in_search" translatable="false">Manually sorted items above app grid</string>
     <string name="preference_favorites_manually_sorted_in_search_summary" translatable="false">Turn off to only show them in the dock</string>
+    <string name="preference_search_excluded_folders" translatable="false">Excluded folders</string>
+    <string name="preference_search_excluded_folders_summary" translatable="false">Hide files in these folders from the local file search</string>
+    <string name="excluded_folders_empty" translatable="false">No folders are excluded</string>
+    <string name="excluded_folders_add" translatable="false">Add folder</string>
+    <string name="excluded_folders_remove" translatable="false">Remove</string>
+    <string name="excluded_folders_exclude_this" translatable="false">Exclude this folder</string>
+    <string name="excluded_folders_no_subfolders" translatable="false">No folders in here</string>
+    <string name="storage_internal" translatable="false">Internal storage</string>
 </resources>

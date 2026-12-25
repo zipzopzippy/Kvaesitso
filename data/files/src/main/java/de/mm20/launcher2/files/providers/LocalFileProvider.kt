@@ -1,6 +1,7 @@
 package de.mm20.launcher2.files.providers
 
 import android.content.Context
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.database.getStringOrNull
 import de.mm20.launcher2.crashreporter.CrashReporter
@@ -12,7 +13,8 @@ import kotlinx.coroutines.withContext
 
 internal class LocalFileProvider(
     private val context: Context,
-    private val permissionsManager: PermissionsManager
+    private val permissionsManager: PermissionsManager,
+    private val excludedFolders: Set<String>,
 ): FileProvider {
     override suspend fun search(query: String, allowNetwork: Boolean): List<File> = withContext(Dispatchers.IO) {
         if (!permissionsManager.checkPermissionOnce(PermissionGroup.ExternalStorage)) {
@@ -29,8 +31,22 @@ internal class LocalFileProvider(
             MediaStore.Files.FileColumns.DATA,
             MediaStore.Files.FileColumns.MIME_TYPE
         )
-        val selection = "${MediaStore.Files.FileColumns.TITLE} LIKE ?"
-        val selArgs = if (query.length > 3) arrayOf("%$query%") else arrayOf("$query%")
+        val excludedPaths = excludedFolders.map {
+            // Absolute paths replace the parent
+            Environment.getExternalStorageDirectory().toPath().resolve(it).toString()
+        }
+        // This needs to be part of the query, excluded files would count towards the limit otherwise
+        val selection = "${MediaStore.Files.FileColumns.TITLE} LIKE ?" + excludedPaths.joinToString("") {
+            " AND ${MediaStore.Files.FileColumns.DATA} NOT LIKE ? ESCAPE '\\'" +
+                    " AND ${MediaStore.Files.FileColumns.DATA} NOT LIKE ? ESCAPE '\\'"
+        }
+        val selArgs = arrayOf(
+            if (query.length > 3) "%$query%" else "$query%",
+            *excludedPaths.flatMap {
+                val path = it.replace(LikeWildcards, "\\\\$0")
+                listOf(path, "$path/%")
+            }.toTypedArray()
+        )
         val sort = "${MediaStore.Files.FileColumns.DISPLAY_NAME} COLLATE NOCASE ASC"
 
 
@@ -65,5 +81,9 @@ internal class LocalFileProvider(
         }
         cursor.close()
         return@withContext results
+    }
+
+    companion object {
+        private val LikeWildcards = Regex("[\\\\%_]")
     }
 }
