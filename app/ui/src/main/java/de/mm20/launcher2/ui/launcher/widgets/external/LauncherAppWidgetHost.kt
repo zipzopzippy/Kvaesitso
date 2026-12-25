@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import androidx.core.view.allViews
+import androidx.core.view.setPadding
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 
 // The corner radius widgets are clipped to on Android 12+.
@@ -40,6 +41,13 @@ class LauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
             field = value
             requestLayout()
         }
+
+    // The framework adds its default padding here, on creation and again whenever the provider's info changes.
+    // The view never has any; spacing around widgets is up to the layout they are in.
+    override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
+        super.setAppWidget(appWidgetId, info)
+        setPadding(0)
+    }
 
     private val cornerRect = Rect()
     private val cornerRadius by lazy { appWidgetCornerRadius(context) }

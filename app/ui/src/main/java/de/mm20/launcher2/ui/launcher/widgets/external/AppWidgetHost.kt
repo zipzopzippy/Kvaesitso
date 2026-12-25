@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,10 +26,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.iterator
-import androidx.core.view.setPadding
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.ui.base.LocalAppWidgetHost
-import de.mm20.launcher2.ui.ktx.toPixels
 import palettes.TonalPalette
 import kotlin.math.roundToInt
 
@@ -42,29 +41,26 @@ fun AppWidgetHost(
     onLightBackground: Boolean = false,
     roundedCorners: Boolean = false,
 ) {
-    val padding = if (borderless) 0 else 8.dp.toPixels().roundToInt()
-
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    // The framework subtracts the default widget padding from the sizes reported to the widget, so add back whatever part of it the view doesn't actually have.
+    // The framework subtracts the default widget padding from the sizes reported to the widget, but the view has none, so add it back.
     val defaultPadding = remember(widgetInfo.provider) {
         AppWidgetHostView.getDefaultPaddingForWidget(context, widgetInfo.provider, null)
     }
-    val extraWidth = (defaultPadding.left + defaultPadding.right - 2 * padding) / density
-    val extraHeight = (defaultPadding.top + defaultPadding.bottom - 2 * padding) / density
+    val extraWidth = (defaultPadding.left + defaultPadding.right) / density
+    val extraHeight = (defaultPadding.top + defaultPadding.bottom) / density
 
     val colorScheme = MaterialTheme.colorScheme
     val appWidgetHost = LocalAppWidgetHost.current
 
     BoxWithConstraints(
-        modifier = modifier,
+        modifier = if (borderless) modifier else modifier.padding(8.dp),
     ) {
         val reportedWidth = maxWidth.value + extraWidth
         val reportedHeight = maxHeight.value + extraHeight
         key(widgetId) {
             AndroidView(
-                modifier = modifier
-                    .fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
                 factory = {
                     val view = appWidgetHost.createView(it.applicationContext, widgetId, widgetInfo)
                     enableNestedScroll(view)
@@ -97,7 +93,6 @@ fun AppWidgetHost(
                         // Workaround to force update of the widget view
                         it.updateAppWidgetOptions(Bundle())
                     }
-                    it.setPadding(padding)
                 }
             )
         }
