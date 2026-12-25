@@ -21,7 +21,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Device settings in search**: system settings pages show up as pinnable shortcuts (`DeviceSettingsShortcut.kt`, `device_settings_strings.xml`).
 
 ### Home screen and gestures
-- **Dock position** setting (Settings > Home screen): *Middle* (below the clock) or *Bottom* (pinned above the search bar) (`ClockAndWidgetsHomeComponent.kt`, `ClockHomeComponent.kt`).
+- **Dock position** setting (Settings > Home screen): *Middle* (below the clock) or *Bottom* (pinned above the search bar, rows filled from the bottom up) (`ClockAndWidgetsHomeComponent.kt`, `ClockHomeComponent.kt`).
 - **Clock fill height** is no longer forced on without home screen widgets (`ClockWidgetSettings.fillHeight`).
 - **Swipes from the system gesture area are ignored** (`isTouchInSystemGestureArea` in `LauncherScaffold.kt`).
 - **One haptic tap per swipe gesture**, including the notification shade and quick settings gestures (`signalledTargetPage` in `LauncherScaffold.kt`).
