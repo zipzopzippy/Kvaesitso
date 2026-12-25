@@ -1,6 +1,7 @@
 package de.mm20.launcher2.ui.launcher.widgets.clock.parts
 
 import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import de.mm20.launcher2.ui.component.LocalCachedIcons
 import de.mm20.launcher2.ui.component.ShapedLauncherIcon
 import de.mm20.launcher2.ui.component.launcherIconRenderSettings
 import de.mm20.launcher2.ui.launcher.search.common.grid.SearchResultGrid
+import de.mm20.launcher2.ui.layout.BottomReversed
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -40,7 +42,10 @@ import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class FavoritesPartProvider : PartProvider, KoinComponent {
+class FavoritesPartProvider(
+    // Fills the rows from the bottom up.
+    private val reverseRows: Boolean = false,
+) : PartProvider, KoinComponent {
 
     private val favoritesService: FavoritesService by inject()
     private val uiSettings: UiSettings by inject()
@@ -80,6 +85,7 @@ class FavoritesPartProvider : PartProvider, KoinComponent {
                         items = favorites,
                         showLabels = false,
                         columns = columns.coerceAtMost(favorites.size),
+                        reverse = reverseRows,
                         transitionKey = null,
                     )
                 }
@@ -114,7 +120,10 @@ class FavoritesPartProvider : PartProvider, KoinComponent {
     private fun DockPlaceholder(dock: CachedDock, icons: Map<String, CachedDockIcon>) {
         val columns = dock.columns.coerceAtMost(dock.items.size)
         if (columns < 1) return
-        Column(modifier = Modifier.padding(4.dp)) {
+        Column(
+            modifier = Modifier.padding(4.dp),
+            verticalArrangement = if (reverseRows) Arrangement.BottomReversed else Arrangement.Top,
+        ) {
             for (row in dock.items.chunked(columns)) {
                 Row {
                     for (item in row) {

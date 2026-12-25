@@ -360,7 +360,7 @@ internal class LauncherScaffoldState(
 
     var isSearchBarFocused by mutableStateOf(config.homeComponent is SearchComponent)
 
-    // Height of the pinned dock including its gap above the search bar, for padding page content above it.
+    // Height of the pinned dock, for padding page content above it.
     var pinnedDockHeight by mutableIntStateOf(0)
         internal set
 
@@ -1839,7 +1839,11 @@ private fun PinnedDockLayer(
     val component = state.currentComponent
     val onPage = component?.showsPinnedDock(state) == true
     if (!onHome && !onPage && !dockEnabled) return
-    val dockProvider = remember { FavoritesPartProvider() }
+    // Null until loaded, so the rows don't swap places on a cold start.
+    val dockAtBottom by remember { uiSettings.dockAboveSearchBar }.collectAsState(null)
+    val dockProvider = remember(dockAtBottom) {
+        dockAtBottom?.let { FavoritesPartProvider(reverseRows = it) }
+    }
 
     val animation = when {
         // Kept composed out of the viewport while the dock is on, so pages know its height before it first shows.
@@ -1860,10 +1864,10 @@ private fun PinnedDockLayer(
                 .padding(insets)
                 .fillMaxWidth()
                 .onSizeChanged { dockHeight = it.height }
-                .padding(start = 8.dp, end = 8.dp, bottom = 16.dp)
+                .padding(horizontal = 8.dp)
         ) {
             CompositionLocalProvider(LocalScaffoldPage provides ScaffoldPage.Home) {
-                dockProvider.Component(false)
+                dockProvider?.Component(false)
             }
         }
     }
