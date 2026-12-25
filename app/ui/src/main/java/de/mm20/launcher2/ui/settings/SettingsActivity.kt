@@ -73,6 +73,8 @@ import de.mm20.launcher2.ui.settings.favorites.FrequentlyUsedAppsSettingsRoute
 import de.mm20.launcher2.ui.settings.favorites.FrequentlyUsedAppsSettingsScreen
 import de.mm20.launcher2.ui.settings.feed.FeedIntegrationSettingsRoute
 import de.mm20.launcher2.ui.settings.feed.FeedIntegrationSettingsScreen
+import de.mm20.launcher2.ui.settings.filesearch.ExcludedFoldersSettingsRoute
+import de.mm20.launcher2.ui.settings.filesearch.ExcludedFoldersSettingsScreen
 import de.mm20.launcher2.ui.settings.filesearch.FileSearchSettingsRoute
 import de.mm20.launcher2.ui.settings.filesearch.FileSearchSettingsScreen
 import de.mm20.launcher2.ui.settings.filterbar.FilterBarSettingsRoute
@@ -268,6 +270,9 @@ class SettingsActivity : BaseActivity() {
             }
             entry<NextcloudSettingsRoute> {
                 NextcloudSettingsScreen()
+            }
+            entry<ExcludedFoldersSettingsRoute> {
+                ExcludedFoldersSettingsScreen()
             }
             entry<OwncloudSettingsRoute> {
                 OwncloudSettingsScreen()

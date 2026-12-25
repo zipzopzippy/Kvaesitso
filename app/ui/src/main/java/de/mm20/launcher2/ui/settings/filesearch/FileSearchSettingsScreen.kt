@@ -24,9 +24,11 @@ import de.mm20.launcher2.ktx.sendWithBackgroundPermission
 import de.mm20.launcher2.plugin.PluginState
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.preferences.GuardedPreference
+import de.mm20.launcher2.ui.component.preferences.Preference
 import de.mm20.launcher2.ui.component.preferences.PreferenceCategory
 import de.mm20.launcher2.ui.component.preferences.PreferenceScreen
 import de.mm20.launcher2.ui.component.preferences.SwitchPreference
+import de.mm20.launcher2.ui.locals.LocalBackStack
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -37,6 +39,7 @@ fun FileSearchSettingsScreen() {
     val viewModel: FileSearchSettingsScreenVM = viewModel()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val backStack = LocalBackStack.current
     LaunchedEffect(null) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             viewModel.onResume()
@@ -82,6 +85,15 @@ fun FileSearchSettingsScreen() {
                         enabled = hasFilePermission == true
                     )
                 }
+
+                Preference(
+                    title = stringResource(R.string.preference_search_excluded_folders),
+                    summary = stringResource(R.string.preference_search_excluded_folders_summary),
+                    enabled = localFiles == true && hasFilePermission == true,
+                    onClick = {
+                        backStack.add(ExcludedFoldersSettingsRoute)
+                    },
+                )
 
                 val nextcloud by viewModel.nextcloud.collectAsState()
                 val nextcloudAccount by viewModel.nextcloudAccount

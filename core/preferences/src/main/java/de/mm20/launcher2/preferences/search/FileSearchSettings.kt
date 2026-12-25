@@ -23,6 +23,25 @@ class FileSearchSettings internal constructor(
         }
     }
 
+    /**
+     * Folders whose files don't show up in the local file search.
+     * Relative to the internal storage, or absolute if they are on another storage.
+     */
+    val excludedFolders: Flow<Set<String>>
+        get() = launcherDataStore.data.map { it.fileSearchExcludedFolders }
+
+    fun setFolderExcluded(folder: String, excluded: Boolean) {
+        launcherDataStore.update {
+            it.copy(
+                fileSearchExcludedFolders = if (excluded) {
+                    it.fileSearchExcludedFolders + folder
+                } else {
+                    it.fileSearchExcludedFolders - folder
+                }
+            )
+        }
+    }
+
     val gdriveFiles
         get() = launcherDataStore.data.map { it.fileSearchProviders.contains("gdrive") }
 

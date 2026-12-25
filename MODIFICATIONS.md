@@ -15,6 +15,7 @@ This is a **modified version of Kvaesitso** for personal use. It is not made or 
 - **Results and favorites stay put when launching something**: launches are only counted once the launcher is off screen, since they change the order (`reportLaunch` / `commitLaunches` in `FavoritesService.kt`).
 - **Hide manually sorted favorites above the app grid** (Edit favorites > gear next to "Pinned – manually sorted", or Settings > Search > Favorites); they stay in the dock (`favoritesManuallySortedInSearch`, `FavoritesVM.kt`).
 - **No suggestions from a locked private space** (`FavoritesService.kt`, `SearchableDao.kt`).
+- **Excluded folders in file search** (Settings > Search > Files > "Excluded folders"): files in these folders are left out of the local file search, `Android` by default (`fileSearchExcludedFolders`, `LocalFileProvider.kt`, `ExcludedFoldersSettingsScreen.kt`).
 - **Discreet profile switcher**: the Personal / Work / Private space tabs and Lock button become small icon buttons (`AppResults.kt`).
 - **Back to Personal on device lock** in the app drawer (`SearchColumn.kt`).
 - **Device settings in search**: system settings pages show up as pinnable shortcuts (`DeviceSettingsShortcut.kt`, `device_settings_strings.xml`).
