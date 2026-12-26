@@ -29,6 +29,8 @@ import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
 import de.mm20.launcher2.ui.launcher.widgets.WidgetGrid
 import kotlinx.coroutines.launch
 
+private val DockOverlap = 8.dp
+
 internal class WidgetsComponent(
     private val target: WidgetScreenTarget
 ) : ScaffoldComponent() {
@@ -76,7 +78,9 @@ internal class WidgetsComponent(
     ) {
         var editing by remember { mutableStateOf(false) }
 
-        val dockPadding = if (state.dockEnabled) state.pinnedDockHeight.toDp() else 0.dp
+        // Widgets may reach into the empty space above the dock's icons, which is often what a whole extra row needs.
+        val dockPadding =
+            if (state.dockEnabled) (state.pinnedDockHeight.toDp() - DockOverlap).coerceAtLeast(0.dp) else 0.dp
 
         val scope = rememberCoroutineScope()
 
