@@ -7,7 +7,7 @@ name: Upstream update watch
 
 on:
   schedule:
-    - cron: "0 9 * * *" # every day at 9am
+    - cron: '0 22 * * 5' # every saturday at 9/10am (daylight time)
   workflow_dispatch:
 
 permissions:
